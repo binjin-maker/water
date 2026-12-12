@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #define GAME_NAME "FLOODLINE"
-#define GAME_VERSION "1.0.9"
+#define GAME_VERSION "1.1.0"
 #define REPO_RAW "https://raw.githubusercontent.com/binjin-maker/water/main/"
 #define EXE_ASSET "FloodlineTD.ex_"
 
@@ -119,7 +119,7 @@ typedef struct {
     float act, actCd, sfxT, spin, retarget, pend;
     float dmg, rate, range, s1, s2, s3;
     int footCheck, firing, flv;
-    float flashT, mag, magMax, rld, rldMax, idleT, spray, magJ;
+    float flashT, mag, magMax, rld, rldMax, idleT, spray, magJ, gsc;
 } Turret;
 #define RGBA(r, g, b, a) (((uint32_t)(r) << 24) | ((uint32_t)(g) << 16) | ((uint32_t)(b) << 8) | (uint32_t)(a))
 
