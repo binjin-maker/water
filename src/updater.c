@@ -72,7 +72,7 @@ static int find_mark(const char *d, DWORD n, char *ver, int vn) {
     const char *key = "FLVERSION:";
     size_t kl = strlen(key);
     for (DWORD i = 0; i + kl + 8 < n; i++) {
-        if (d[i] == 'F' && !memcmp(d + i, key, kl)) {
+        if (d[i] == 'F' && !memcmp(d + i, key, kl) && d[i + kl] >= '0' && d[i + kl] <= '9') {
             int k = 0;
             const char *p = d + i + kl;
             while (k < vn - 1 && p < d + n && *p != ':') ver[k++] = *p++;

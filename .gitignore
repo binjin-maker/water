@@ -2,3 +2,4 @@ build/
 deps
 *.o
 *.pdb
+tools/turret_sheet.png

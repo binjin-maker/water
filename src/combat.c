@@ -247,12 +247,15 @@ int wall_at(int x, int y) {
     return -1;
 }
 int turret_at(int x, int y) {
+    int best = -1;
+    float bd = 8.5f * 8.5f;
     for (int i = 0; i < G.ntur; i++) {
         Turret *t = &G.tur[i];
         if (!t->alive || t->fall > 0) continue;
-        if (x >= t->fx - 1 && y >= t->fy - 1 && x < t->fx + TFOOT + 1 && y < t->fy + TFOOT + 1) return i;
+        float d = sq(x + 0.5f - t->x) + sq(y + 0.5f - t->y);
+        if (d < bd) { bd = d; best = i; }
     }
-    return -1;
+    return best;
 }
 
 int wall_place(int x0, int y0, int x1, int y1, int type, int user, float hp, float life) {
@@ -365,6 +368,8 @@ int turret_can_place(int type, int cx, int cy) {
     if (fx < 2 || fy < 2 || fx + TFOOT > MW - 2 || fy + TFOOT > MH - 2) return 0;
     for (int k = 0; k < S->ncamp; k++)
         if (sq(cx - S->cx[k]) + sq(cy - S->cy[k]) < sq(S->cr[k] + 10)) return 0;
+    for (int i = 0; i < MAXTUR; i++)
+        if (G.tur[i].alive && G.tur[i].fall <= 0 && sq(cx - G.tur[i].x) + sq(cy - G.tur[i].y) < 13.f * 13.f) return 0;
     for (int y = fy; y < fy + TFOOT; y++)
         for (int x = fx; x < fx + TFOOT; x++) {
             int p = y * MW + x;
@@ -407,7 +412,10 @@ int turret_place(int type, int build, int cx, int cy, float aim) {
     if (id >= G.ntur) G.ntur = id + 1;
     G.used[type]++;
     sfx_play(SFX_PLACE);
-    for (int k = 0; k < 10; k++) fx_add(t->x + frands() * 6, t->y + 5, frands() * 10, frand() * 6, 0.4f, RGBA(170, 150, 110, 255), 5);
+    for (int k = 0; k < 14; k++) {
+        float a = frand() * 2 * PI, d = 6 + frand() * 4;
+        fx_add(t->x + cosf(a) * d, t->y + sinf(a) * d, cosf(a) * 14, sinf(a) * 14, 0.4f, RGBA(170, 150, 110, 255), 5);
+    }
     return id;
 }
 
@@ -1056,6 +1064,11 @@ void game_update(float dt) {
         double ab0 = S->absorbed;
         sim_step(dt);
         if (S->absorbed > ab0) { G.campHitT = 0.25f; if (G.sfxCd[SFX_CAMP] <= 0) { sfx_play(SFX_CAMP); G.sfxCd[SFX_CAMP] = 0.6f; } }
+        for (int k = 0; k < S->nspl && k < 6 && G.nfx < MAXFX - 200; k++) {
+            float *q = S->spl[k];
+            uint32_t col = S->splLava[k] ? RGBA(255, 176, 70, 255) : ((xr() & 1) ? RGBA(206, 238, 255, 255) : RGBA(120, 190, 250, 255));
+            for (int j = 0; j < 2; j++) fx_add(q[0], q[1], q[2] * 0.6f + frands() * 26, q[3] * 0.6f + frands() * 26, 0.25f + frand() * 0.25f, col, 2);
+        }
         combat_update(dt);
         L->campHP = L->campHPMax - (float)S->campDmg * (1.f - ST.sandbag);
         G.runKilled = S->killed;

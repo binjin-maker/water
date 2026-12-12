@@ -32,6 +32,9 @@ typedef struct {
     EroEv ero[EROCAP]; int nero;
     ObEv ob[OBCAP]; int nob;
     double absorbed, campDmg, killed;
+    float ab[8][4];
+    uint8_t abLava[8];
+    int nab;
     uint32_t napalm;
     float *pg;
     uint32_t rs;
@@ -276,6 +279,7 @@ static void ph_move(int tid, int nth, void *arg) {
     T->nero = T->nob = 0;
     T->absorbed = T->campDmg = T->killed = 0;
     T->napalm = 0;
+    T->nab = 0;
     uint32_t r = T->rs;
     int a, b;
     split(S->np, tid, nth, &a, &b);
@@ -364,6 +368,11 @@ static void ph_move(int tid, int nth, void *arg) {
                 S->alive[i] = 0;
                 T->absorbed += 1;
                 T->campDmg += lava ? 2.0 : 1.0;
+                r ^= r << 13; r ^= r >> 17; r ^= r << 5;
+                if (T->nab < 8 && (T->nab < 2 || (r & 7) == 0)) {
+                    T->ab[T->nab][0] = nx; T->ab[T->nab][1] = ny; T->ab[T->nab][2] = vx; T->ab[T->nab][3] = vy;
+                    T->abLava[T->nab++] = (uint8_t)lava;
+                }
                 break;
             }
         }
@@ -411,8 +420,13 @@ void sim_step(float dt) {
     MoveArg ma = {dt};
     par_run(ph_move, &ma);
     int nth = par_threads();
+    S->nspl = 0;
     for (int t = 0; t < nth; t++) {
         TLocal *T = TL[t];
+        for (int k = 0; k < T->nab && S->nspl < 32; k++) {
+            memcpy(S->spl[S->nspl], T->ab[k], sizeof T->ab[k]);
+            S->splLava[S->nspl++] = T->abLava[k];
+        }
         S->absorbed += T->absorbed;
         S->campDmg += T->campDmg;
         S->killed += T->killed;

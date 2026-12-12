@@ -1,6 +1,7 @@
 #include <stdarg.h>
 #include "raylib.h"
 #include "game.h"
+#include "sprites.h"
 
 void sfx_init(void);
 void audio_frame(float wet);
@@ -402,81 +403,109 @@ static void compose(void) {
     UpdateTexture(mapTex, frameBuf);
 }
 
-static void draw_turret(int type, int build, float x, float y, float ang, float spin, float alpha, int firing, int legs) {
-    float cx = floorf(x) + 0.5f, cy = floorf(y) + 0.5f, ca = cosf(ang), sa = sinf(ang);
-    int ix = (int)floorf(x), iy = (int)floorf(y);
-    Color leg = CA((Color){26, 30, 44, 255}, alpha), foot = CA((Color){70, 78, 100, 255}, alpha);
-    if (legs) {
-        for (int k = 0; k < 4; k++) {
-            int sx = (k & 1) ? 1 : -1, sy = (k & 2) ? 1 : -1;
-            int wob = (firing && ((frameNo >> 2) & 1)) ? 1 : 0;
-            for (int q = 2; q <= 5; q++) R(ix + sx * q, iy + sy * q + (q == 5 ? wob * sy : 0), 1, 1, leg);
-            R(ix + sx * 5, iy + sy * 5, 1, 1, foot);
+#define SPR_ANG 64
+#define SPR_R 13
+#define SPR_CELL (2 * SPR_R + 1)
+static Texture2D sprAtlas, iconAtlas;
+static int sprCols, angIdx[MAXTUR];
+static Color sprTint = {255, 255, 255, 255};
+
+static void spr_decode(const char *const *rows, uint8_t *out) {
+    for (int y = 0; y < SPR_N; y++)
+        for (int x = 0; x < SPR_N; x++) {
+            const char *q = rows[y][x] == '.' ? NULL : strchr(SPR_CHARS, rows[y][x]);
+            out[y * SPR_N + x] = q ? (uint8_t)(q - SPR_CHARS + 1) : 0;
         }
-    }
-    Color body = CA((Color){32, 40, 62, 255}, alpha), outl = CA((Color){10, 12, 20, 255}, alpha), tc = CA(TT_COL[type], alpha);
-    DrawCircle(ix, iy, 4.6f, outl);
-    DrawCircle(ix, iy, 3.8f, body);
-    R(ix - 2, iy - 3, 3, 1, CA((Color){78, 92, 128, 255}, alpha));
-    Color dk = CA((Color){20, 22, 30, 255}, alpha);
+}
+
+static void scale2x(const uint8_t *s, int w, int h, uint8_t *d) {
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            uint8_t E = s[y * w + x], B = y > 0 ? s[(y - 1) * w + x] : E, H = y < h - 1 ? s[(y + 1) * w + x] : E;
+            uint8_t D = x > 0 ? s[y * w + x - 1] : E, Fr = x < w - 1 ? s[y * w + x + 1] : E;
+            uint8_t e0 = E, e1 = E, e2 = E, e3 = E;
+            if (B != H && D != Fr) {
+                e0 = D == B ? D : E; e1 = B == Fr ? Fr : E;
+                e2 = D == H ? D : E; e3 = H == Fr ? Fr : E;
+            }
+            int o = 4 * y * w + 2 * x;
+            d[o] = e0; d[o + 1] = e1; d[o + 2 * w] = e2; d[o + 2 * w + 1] = e3;
+        }
+}
+
+static void spr_build(void) {
+    const int S8 = SPR_N * 8, total = TT_COUNT * 3 * SPR_FR * SPR_ANG;
+    sprCols = 2048 / SPR_CELL;
+    Image at = GenImageColor(sprCols * SPR_CELL, (total + sprCols - 1) / sprCols * SPR_CELL, BLANK);
+    Image ic = GenImageColor(TT_COUNT * 3 * SPR_FR * SPR_N, SPR_N, BLANK);
+    Color *ap = at.data, *ip = ic.data;
+    uint8_t a[SPR_N * SPR_N], *b2 = malloc(4 * SPR_N * SPR_N), *b4 = malloc(16 * SPR_N * SPR_N), *b8 = malloc(64 * SPR_N * SPR_N);
+    for (int t = 0; t < TT_COUNT; t++)
+        for (int b = 0; b < 3; b++)
+            for (int f = 0; f < SPR_FR; f++) {
+                spr_decode(SPR_DATA[t][b][f], a);
+                scale2x(a, SPR_N, SPR_N, b2);
+                scale2x(b2, SPR_N * 2, SPR_N * 2, b4);
+                scale2x(b4, SPR_N * 4, SPR_N * 4, b8);
+                for (int k = 0; k < SPR_ANG; k++) {
+                    double an = k * 2 * 3.14159265358979 / SPR_ANG, ca = cos(an), sa = sin(an);
+                    int ci = ((t * 3 + b) * SPR_FR + f) * SPR_ANG + k, ox = ci % sprCols * SPR_CELL, oy = ci / sprCols * SPR_CELL;
+                    for (int dy = -SPR_R; dy <= SPR_R; dy++)
+                        for (int dx = -SPR_R; dx <= SPR_R; dx++) {
+                            double sx = dx * ca + dy * sa, sy = -dx * sa + dy * ca;
+                            int u = (int)floor((sx + SPR_N / 2 + 0.5) * 8), v = (int)floor((sy + SPR_N / 2 + 0.5) * 8);
+                            if (u < 0 || v < 0 || u >= S8 || v >= S8) continue;
+                            uint8_t q = b8[v * S8 + u];
+                            if (q) ap[(oy + dy + SPR_R) * at.width + ox + dx + SPR_R] = (Color){SPR_PAL[q][0], SPR_PAL[q][1], SPR_PAL[q][2], 255};
+                        }
+                }
+                spr_decode(SPR_ICON[t][b][f], a);
+                int ii = ((t * 3 + b) * SPR_FR + f) * SPR_N;
+                for (int y = 0; y < SPR_N; y++)
+                    for (int x = 0; x < SPR_N; x++) {
+                        uint8_t q = a[y * SPR_N + x];
+                        if (q) ip[y * ic.width + ii + x] = (Color){SPR_PAL[q][0], SPR_PAL[q][1], SPR_PAL[q][2], 255};
+                    }
+            }
+    free(b2); free(b4); free(b8);
+    sprAtlas = LoadTextureFromImage(at);
+    iconAtlas = LoadTextureFromImage(ic);
+    SetTextureFilter(sprAtlas, TEXTURE_FILTER_POINT);
+    SetTextureFilter(iconAtlas, TEXTURE_FILTER_POINT);
+    UnloadImage(at);
+    UnloadImage(ic);
+}
+
+static int turret_frame(int type, int build, float spin, int firing) {
     switch (type) {
-    case TT_REPEATER: {
-        DrawCircle(ix, iy, 2.2f, CA((Color){120, 126, 140, 255}, alpha));
-        int bl = build == 2 ? 5 : 6;
-        DrawLineEx((Vector2){cx, cy}, (Vector2){cx + ca * bl, cy + sa * bl}, build == 2 ? 3.f : 2.f, tc);
-        if (build == 1) DrawLineEx((Vector2){cx - sa * 1.5f, cy + ca * 1.5f}, (Vector2){cx - sa * 1.5f + ca * 6, cy + ca * 1.5f + sa * 6}, 1.f, tc);
-        R((int)(cx + ca * bl), (int)(cy + sa * bl), 1, 1, dk);
-        break;
+    case TT_REPEATER: return firing ? (frameNo / 2) & 3 : (frameNo / 24) & 3;
+    case TT_SCORCHER: return firing ? (frameNo / 2) & 3 : (frameNo / 6) & 3;
+    case TT_ARC: return (frameNo / 4) & 3;
+    case TT_LANCE: return firing ? (frameNo / 3) & 3 : (frameNo / 12) & 3;
+    case TT_GUST: return (int)floorf(spin / (build == 1 ? PI / 4 : PI / 2)) & 3;
+    case TT_SINGULARITY: return (int)floorf(spin / (PI / 6)) & 3;
     }
-    case TT_SCORCHER: {
-        DrawCircle(ix, iy, 2.4f, CA((Color){150, 54, 28, 255}, alpha));
-        DrawLineEx((Vector2){cx, cy}, (Vector2){cx + ca * 6, cy + sa * 6}, 3.f, CA((Color){90, 40, 26, 255}, alpha));
-        Color fl = firing ? (Color){255, 220, 90, 255} : ((frameNo / 8) & 1) ? (Color){255, 150, 50, 255} : (Color){230, 110, 40, 255};
-        R((int)(cx + ca * 6), (int)(cy + sa * 6), 1, 1, CA(fl, alpha));
-        R(ix - 1, iy - 1, 2, 2, tc);
-        break;
-    }
-    case TT_ARC: {
-        DrawCircle(ix, iy, 2.8f, CA((Color){184, 112, 50, 255}, alpha));
-        DrawCircle(ix, iy, 1.8f, CA((Color){100, 60, 30, 255}, alpha));
-        float pul = 0.55f + 0.45f * sinf(T * 9 + x);
-        R(ix - 1, iy - 1, 2, 2, CA((Color){190, 246, 255, 255}, alpha * pul));
-        if (((frameNo + ix) % 23) < 2) R(ix + 3, iy - 4, 1, 2, CA(tc, alpha));
-        break;
-    }
-    case TT_LANCE: {
-        Vector2 tip = {cx + ca * 6.5f, cy + sa * 6.5f}, l = {cx - sa * 2.5f - ca * 1.5f, cy + ca * 2.5f - sa * 1.5f}, r = {cx + sa * 2.5f - ca * 1.5f, cy - ca * 2.5f - sa * 1.5f};
-        DrawTriangle(tip, r, l, tc);
-        DrawTriangle(tip, l, r, tc);
-        DrawLineEx((Vector2){cx, cy}, tip, 1.f, CA((Color){255, 190, 180, 255}, alpha));
-        break;
-    }
-    case TT_GUST: {
-        for (int k = 0; k < 3; k++) {
-            float a = spin + k * 2 * PI / 3;
-            DrawLineEx((Vector2){cx, cy}, (Vector2){cx + cosf(a) * 3.4f, cy + sinf(a) * 3.4f}, 1.5f, tc);
-        }
-        R(ix, iy, 1, 1, CA((Color){120, 200, 255, 255}, alpha));
-        if (build != 1) {
-            R((int)(cx + ca * 6.f), (int)(cy + sa * 6.f), 1, 1, CA((Color){255, 255, 255, 255}, alpha));
-            R((int)(cx + ca * 5.f), (int)(cy + sa * 5.f), 1, 1, CA((Color){160, 220, 255, 255}, alpha));
-        }
-        break;
-    }
-    case TT_HOWITZER: {
-        DrawCircle(ix, iy, 2.6f, CA((Color){90, 96, 54, 255}, alpha));
-        DrawLineEx((Vector2){cx, cy}, (Vector2){cx + ca * 5, cy + sa * 5}, build == 2 ? 4.f : 3.f, tc);
-        R((int)(cx + ca * 5), (int)(cy + sa * 5), 1, 1, dk);
-        break;
-    }
-    case TT_SINGULARITY: {
-        DrawCircle(ix, iy, 2.6f, CA((Color){110, 60, 190, 255}, alpha));
-        R(ix - 1, iy - 1, 2, 2, CA((Color){10, 4, 18, 255}, alpha));
-        float a = spin * 2;
-        R(ix + (int)roundf(cosf(a) * 4), iy + (int)roundf(sinf(a) * 4), 1, 1, CA((Color){230, 190, 255, 255}, alpha));
-        break;
-    }
-    }
+    return 0;
+}
+
+static int ang_index(float ang) {
+    int k = (int)lroundf(ang / (2 * PI) * SPR_ANG) % SPR_ANG;
+    return k < 0 ? k + SPR_ANG : k;
+}
+
+static void turret_blit(int type, int build, int fr, int k, int ix, int iy, float alpha) {
+    int ci = ((type * 3 + build) * SPR_FR + fr) * SPR_ANG + k;
+    Rectangle src = {(float)(ci % sprCols * SPR_CELL), (float)(ci / sprCols * SPR_CELL), SPR_CELL, SPR_CELL};
+    alpha = clampf(alpha, 0, 1);
+    DrawTextureRec(sprAtlas, src, (Vector2){(float)(ix - SPR_R + 1), (float)(iy - SPR_R + 1)}, (Color){0, 0, 0, (unsigned char)(80 * alpha)});
+    DrawTextureRec(sprAtlas, src, (Vector2){(float)(ix - SPR_R), (float)(iy - SPR_R)}, CA(sprTint, alpha));
+}
+
+static void draw_turret(int type, int build, float x, float y, float ang, float spin, float alpha, int firing, int legs) {
+    int ix = (int)floorf(x), iy = (int)floorf(y), fr = turret_frame(type, build, spin, firing);
+    if (legs) { turret_blit(type, build, fr, ang_index(ang), ix, iy, alpha); return; }
+    Rectangle src = {(float)(((type * 3 + build) * SPR_FR + fr) * SPR_N), 0, SPR_N, SPR_N};
+    DrawTextureRec(iconAtlas, src, (Vector2){(float)(ix - SPR_N / 2), (float)(iy - SPR_N / 2)}, CA(sprTint, alpha));
 }
 
 static void draw_ability_icon(int a, int x, int y, float alpha) {
@@ -510,14 +539,27 @@ static void draw_ability_icon(int a, int x, int y, float alpha) {
 }
 
 static const char *HOUSE[] = {"..aaa..", ".abbba.", "abbbbba", "acccccc", ".ddedd.", ".ddedd."};
+static const char *WELL[] = {"aaaaa", ".b.b.", "cdddc", "ceeec", ".ccc."};
 static void draw_camp(float fx, float fy, float rr, float hit, float flood) {
     int cx = (int)fx, cy = (int)fy, r = (int)rr;
+    float fl = clampf(flood, 0, 1), panic = clampf(hit * 4 + fl * 1.2f, 0, 1);
     DrawCircle(cx, cy + 1, r + 2.f, (Color){52, 36, 22, 255});
     DrawCircle(cx, cy, r + 1.f, (Color){120, 88, 54, 255});
     DrawCircle(cx, cy, r - 0.5f, (Color){206, 178, 128, 255});
     for (int k = 0; k < 9; k++) {
         int px = cx + (int)((hsh(k, cx, 1) % (unsigned)(2 * r)) - r) * 2 / 3, py = cy + (int)((hsh(k, cy, 2) % (unsigned)(2 * r)) - r) * 2 / 3;
         R(px, py, 2, 1, (Color){190, 160, 112, 255});
+    }
+    int lava = S->theme == THEME_LAVA;
+    Color wc = lava ? (Color){214, 70, 24, 255} : (Color){38, 98, 198, 255}, hc = lava ? (Color){255, 196, 80, 255} : (Color){168, 214, 250, 255};
+    if (fl > 0.01f) {
+        DrawCircle(cx, cy, r - 0.5f, CA(wc, (90 + 140 * fl) / 255.f));
+        int nr = 3 + (int)(fl * 9);
+        for (int k = 0; k < nr; k++) {
+            float a = (hsh(k, cx, 7) % 628) / 100.f + T * 0.4f * ((k & 1) ? 1 : -1), d = (hsh(k, cy, 8) % 100) / 100.f * (r - 4);
+            int px = cx + (int)(cosf(a) * d), py = cy + (int)(sinf(a) * d), len = 2 + (int)(1.5f + 1.5f * sinf(T * 2.3f + k));
+            R(px - len / 2, py, len, 1, CA(hc, (80 + 110 * fl) / 255.f));
+        }
     }
     int posts = r * 3;
     for (int k = 0; k < posts; k++) {
@@ -530,14 +572,14 @@ static void draw_camp(float fx, float fy, float rr, float hit, float flood) {
     int hx[4] = {-8, 1, -3, 5}, hy[4] = {-8, -9, 0, -1};
     int nh = r >= 14 ? 4 : 3;
     for (int k = 0; k < nh; k++) spr(HOUSE, 6, cx + hx[k], cy + hy[k] + (k >= 2 ? 1 : 0), hp);
-    R(cx - 6, cy + 6, 3, 2, (Color){80, 54, 34, 255});
-    int fl = (frameNo / 5) % 3;
-    R(cx - 5, cy + 5 - fl % 2, 1, 2, (Color){255, 170, 40, 255});
-    R(cx - 6 + fl % 2, cy + 5, 1, 1, (Color){255, 230, 120, 255});
+    static const Color wp[5] = {{96, 66, 38, 255}, {120, 88, 54, 255}, {132, 132, 140, 255}, {92, 92, 100, 255}, {70, 140, 220, 255}};
+    spr(WELL, 5, cx - 9, cy + 4, wp);
+    if (((frameNo / 20) & 3) == 0) R(cx - 7, cy + 7, 1, 1, (Color){190, 230, 255, 255});
     static const Color shirt[5] = {{200, 60, 50, 255}, {60, 120, 200, 255}, {70, 160, 80, 255}, {220, 190, 60, 255}, {230, 230, 230, 255}};
     for (int k = 0; k < 5; k++) {
-        float a = T * (0.25f + k * 0.07f) + k * 1.7f, rr2 = (r - 5) * (0.4f + 0.5f * sinf(T * 0.3f + k));
+        float sp = 1 + panic * 3.5f, a = T * (0.25f + k * 0.07f) * sp + k * 1.7f, rr2 = (r - 5) * (0.4f + 0.5f * sinf(T * 0.3f * sp + k));
         int vx = cx + (int)(cosf(a) * rr2), vy = cy + 3 + (int)(sinf(a * 1.3f) * rr2 * 0.6f);
+        if (panic > 0.3f && ((frameNo / 3 + k) & 1)) vy--;
         R(vx, vy, 1, 1, (Color){240, 200, 160, 255});
         R(vx, vy + 1, 1, 1, shirt[k]);
     }
@@ -546,8 +588,18 @@ static void draw_camp(float fx, float fy, float rr, float hit, float flood) {
     int wv = (frameNo / 8) % 2;
     R(fx2 + 1, fy2, 5, 3, (Color){230, 60, 50, 255});
     R(fx2 + 5, fy2 + wv, 1, 2, (Color){180, 40, 36, 255});
-    if (flood > 0) DrawCircle(cx, cy, (r - 1) * clampf(flood, 0, 1), (Color){60, 120, 200, 110});
-    if (hit > 0) DrawCircle(cx, cy, (float)r + 2, CA((Color){255, 60, 40, 255}, hit * 1.4f));
+    if (fl > 0.45f) {
+        float k = (fl - 0.45f) / 0.55f;
+        DrawCircle(cx, cy, r - 1.f, CA(LIT(wc, -8), 170 * k / 255.f));
+        for (int q = 0; q < 4; q++) {
+            float a = q * 1.57f + T * 0.5f;
+            R(cx + (int)(cosf(a) * (r - 5)), cy + (int)(sinf(a) * (r - 6)), 3, 1, CA(hc, 160 * k / 255.f));
+        }
+    }
+    if (hit > 0) {
+        float k = clampf(hit / 0.25f, 0, 1);
+        DrawCircleLines(cx, cy, r + 2 + (1 - k) * 4, CA(lava ? hc : (Color){196, 234, 255, 255}, k * 0.75f));
+    }
 }
 
 static void world_to_screen(float wx, float wy, float *sx, float *sy) {
@@ -584,18 +636,22 @@ static void draw_world_objects(void) {
         if (!t->alive) continue;
         float al = 1, dy = 0;
         if (t->fall > 0) { al = 1 - t->fall; dy = t->fall * 3; }
-        draw_turret(t->type, t->build, t->x, t->y + dy, t->ang, t->spin, al, t->firing, 1);
-        if (t->fall > 0) DrawCircle((int)t->x, (int)(t->y + dy), 6.f * t->fall + 2, CA((Color){120, 190, 255, 255}, 0.5f * (1 - t->fall)));
-        if (t->hitT > 0 && t->fall <= 0) DrawCircle((int)t->x, (int)t->y, 4.f, (Color){180, 220, 255, 90});
+        float af = t->ang / (2 * PI) * SPR_ANG, d = af - angIdx[i];
+        d -= SPR_ANG * floorf(d / SPR_ANG + 0.5f);
+        if (fabsf(d) > 0.75f) angIdx[i] = ang_index(t->ang);
+        int ix = (int)floorf(t->x), iy = (int)floorf(t->y);
+        turret_blit(t->type, t->build, turret_frame(t->type, t->build, t->spin, t->firing), angIdx[i], ix, (int)floorf(t->y + dy), al);
+        if (t->fall > 0) DrawCircle(ix, (int)(t->y + dy), 9.f * t->fall + 3, CA((Color){120, 190, 255, 255}, 0.5f * (1 - t->fall)));
+        if (t->hitT > 0 && t->fall <= 0) DrawCircle(ix, iy, 6.f, (Color){180, 220, 255, 70});
         if (t->fall <= 0 && t->hp < t->hpMax * 0.999f) {
             float k = clampf(t->hp / t->hpMax, 0, 1);
-            R(t->fx, t->fy + TFOOT + 1, TFOOT, 2, (Color){20, 20, 24, 255});
-            R(t->fx, t->fy + TFOOT + 1, (int)(TFOOT * k + 0.5f), 2, k > 0.5f ? UI_GOOD : k > 0.25f ? UI_GOLD : UI_BAD);
+            R(ix - 6, iy + 10, 12, 2, (Color){20, 20, 24, 255});
+            R(ix - 6, iy + 10, (int)(12 * k + 0.5f), 2, k > 0.5f ? UI_GOOD : k > 0.25f ? UI_GOLD : UI_BAD);
         }
         if (t->warm > 0 && t->fall <= 0 && G.L.started) {
             float k = 1 - clampf(t->warm / (1.0f * ST.moveTime), 0, 1);
-            R(t->fx, t->fy - 3, TFOOT, 2, (Color){20, 20, 24, 255});
-            R(t->fx, t->fy - 3, (int)(TFOOT * k), 2, UI_GOLD);
+            R(ix - 6, iy - 12, 12, 2, (Color){20, 20, 24, 255});
+            R(ix - 6, iy - 12, (int)(12 * k), 2, UI_GOLD);
         }
     }
     for (int i = 0; i < G.npel; i++) {
@@ -1094,14 +1150,16 @@ static void draw_node(int i, int sx, int sy, int hov) {
     if (avail && !owned && afford && !maxed) edge = CA(edge, 0.6f + 0.4f * sinf(T * 5));
     if (hov) edge = WHITE;
     switch (n->shape) {
-    case 1:
-        DrawPoly((Vector2){(float)sx, (float)sy}, 8, 10, 22.5f, UI_EDGE);
-        DrawPoly((Vector2){(float)sx, (float)sy}, 8, 9, 22.5f, edge);
-        DrawPoly((Vector2){(float)sx, (float)sy}, 8, 8, 22.5f, fill);
-        if (n->eff == 0) draw_turret(n->tt, 0, (float)sx, (float)sy, -PI / 4, T, owned || avail ? 1 : 0.4f, 0, 0);
+    case 1: {
+        float big = n->eff == 0 ? 3.f : 0.f;
+        DrawPoly((Vector2){(float)sx, (float)sy}, 8, 10 + big, 22.5f, UI_EDGE);
+        DrawPoly((Vector2){(float)sx, (float)sy}, 8, 9 + big, 22.5f, edge);
+        DrawPoly((Vector2){(float)sx, (float)sy}, 8, 8 + big, 22.5f, fill);
+        if (n->eff == 0) draw_turret(n->tt, 0, sx + 0.5f, sy + 0.5f, 0, T * 3, owned || avail ? 1 : 0.4f, 0, 0);
         else if (n->eff == 11) draw_ability_icon(n->tt, sx - 5, sy - 5, owned || avail ? 1 : 0.4f);
         else { Color w = WHITE; spr(GLY_SPC, 5, sx - 2, sy - 2, &w); }
         break;
+    }
     case 2:
         DrawPoly((Vector2){(float)sx, (float)sy}, 4, 9, 0, UI_EDGE);
         DrawPoly((Vector2){(float)sx, (float)sy}, 4, 8, 0, edge);
@@ -1161,7 +1219,7 @@ static void scene_tree(void) {
         int sx, sy;
         node_screen(i, &sx, &sy);
         if (sx < -20 || sy < 0 || sx > SW + 20 || sy > SH + 20) continue;
-        int r = NODES[i].shape == 1 ? 10 : NODES[i].shape == 3 ? 14 : 7;
+        int r = NODES[i].shape == 1 ? (NODES[i].eff == 0 ? 12 : 10) : NODES[i].shape == 3 ? 14 : 7;
         int hov = my > 16 && my < SH - 18 && abs(mx - sx) <= r && abs(my - sy) <= r;
         if (hov) hovN = i;
         draw_node(i, sx, sy, hov);
@@ -1173,7 +1231,7 @@ static void scene_tree(void) {
         node_screen(i, &sx, &sy);
         const char *nm = n->shape == 3 ? "BASE" : n->name;
         Color c = n->shape == 3 ? UI_TEXT : n->eff == 0 ? TT_COL[n->tt] : n->eff == 11 ? UI_SEAL : UI_DIM;
-        int w = TW(nm) + 6, ly = sy + (n->shape == 3 ? 16 : 12);
+        int w = TW(nm) + 6, ly = sy + (n->shape == 3 ? 16 : n->eff == 0 ? 15 : 12);
         R(sx - w / 2, ly - 1, w, 10, (Color){8, 12, 20, 210});
         TC(nm, sx, ly, c);
     }
@@ -1300,7 +1358,7 @@ static void hud_bottom(void) {
         panel(x, y, 29, 27, sel ? (Color){60, 96, 150, 255} : hov ? (Color){44, 60, 92, 255} : (Color){30, 42, 64, 255});
         if (un) {
             int bs = sel ? toolBuild : (ST.t[t].buildOwned[SV.buildSel[t]] ? SV.buildSel[t] : 0);
-            draw_turret(t, bs, x + 14.5f, y + 10.5f, -PI / 4, T * 3, av > 0 ? 1 : 0.35f, 0, 1);
+            draw_turret(t, bs, x + 14.5f, y + 10.f, 0, T * 3, av > 0 ? 1 : 0.35f, 0, 0);
             char b[16];
             snprintf(b, sizeof b, "%d/%d", av, turret_cap(t));
             TS(b, x + 15 - TW(b) / 2, y + 18, av > 0 ? UI_TEXT : UI_BAD);
@@ -1449,8 +1507,10 @@ static void draw_tool_overlay_world(void) {
     if (!inMap) return;
     if (tool == TOOL_TURRET) {
         int ok = turret_can_place(toolType, lx, ly);
-        draw_turret(toolType, toolBuild, (float)lx, (float)ly, -PI / 4, T * 3, 0.75f, 0, 1);
-        R(lx - 5, ly - 5, TFOOT, TFOOT, ok ? (Color){80, 255, 120, 60} : (Color){255, 60, 60, 90});
+        R(lx - 5, ly - 5, TFOOT, TFOOT, ok ? (Color){80, 255, 120, 70} : (Color){255, 60, 60, 100});
+        sprTint = ok ? WHITE : (Color){255, 120, 110, 255};
+        draw_turret(toolType, toolBuild, (float)lx, (float)ly, -PI / 4, T * 3, 0.8f, 0, 1);
+        sprTint = WHITE;
         if (TT_AIMED[toolType] == 0) DrawCircleLines(lx, ly, ST.t[toolType].range, ok ? (Color){255, 255, 255, 110} : (Color){255, 90, 90, 110});
     } else if (tool == TOOL_AIM) {
         float px, py, rng;
@@ -1940,6 +2000,27 @@ static void shots_run(void) {
     G.L.finished = 1; G.L.won = 1; G.L.perfect = 0;
     resultsDone = 0;
     frame_draw(0); shot("13_results");
+    resultsDone = 1;
+    enter_level(0, 0);
+    helpOpen = 0;
+    for (int t = 0; t < TT_COUNT; t++)
+        for (int b = 0; b < 3; b++) {
+            int id = turret_place(t, b, 30 + t * 30, 190 + b * 36, -PI / 4 + t * 0.45f + b * 0.3f);
+            if (id >= 0) { G.tur[id].ang = G.tur[id].aim; G.tur[id].warm = 0; }
+        }
+    camZ = 2; camX = 130; camY = 226; cam_clamp();
+    for (int k = 0; k < 20; k++) { T += 1 / 60.f; frameNo++; frame_draw(1 / 60.f); }
+    shot("14_turrets");
+    enter_level(0, 0);
+    helpOpen = 0;
+    G.L.started = 1;
+    for (int k = 0; k < 160 && G.L.campHP > G.L.campHPMax * 0.35f; k++) run_sim(1);
+    camZ = 3; camX = G.L.camps[0].x; camY = G.L.camps[0].y; cam_clamp();
+    for (int k = 0; k < 6; k++) { T += 1 / 60.f; frameNo++; game_update(1 / 60.f); }
+    paused = 1;
+    frame_draw(0);
+    paused = 0;
+    shot("15_camp_flood");
 }
 
 
@@ -2072,6 +2153,7 @@ int main(int argc, char **argv) {
     sfx_init();
     screenRT = LoadRenderTexture(SW, SH);
     worldRT = LoadRenderTexture(MW, MH);
+    spr_build();
     SetTextureFilter(screenRT.texture, TEXTURE_FILTER_POINT);
     SetTextureFilter(worldRT.texture, TEXTURE_FILTER_POINT);
     Image im = GenImageColor(MW, MH, BLACK);

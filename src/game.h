@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #define GAME_NAME "FLOODLINE"
-#define GAME_VERSION "1.0.0"
+#define GAME_VERSION "1.0.1"
 #define REPO_RAW "https://raw.githubusercontent.com/binjin-maker/water/main/"
 #define EXE_ASSET "FloodlineTD.ex_"
 
@@ -62,6 +62,9 @@ typedef struct {
     float cx[2], cy[2], cr[2]; int ncamp;
     uint32_t kills[96];
     int collapses;
+    float spl[32][4];
+    uint8_t splLava[32];
+    int nspl;
 } Sim;
 extern Sim *S;
 
