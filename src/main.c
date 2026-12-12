@@ -59,6 +59,12 @@ static int carryFlv;
 static void turret_card_panel(int t, int b, int x, int y, int alignBottom);
 static int wx0, wy0;
 static int paused, pauseMenu, settingsOpen, helpOpen, resultsDone;
+static int escUsed;
+static int esc_pressed(void) {
+    if (escUsed || !IsKeyPressed(KEY_ESCAPE)) return 0;
+    escUsed = 1;
+    return 1;
+}
 static int speedIdx;
 static const float SPEEDS[3] = {1, 2, 3};
 static float simAcc;
@@ -1686,7 +1692,7 @@ static void draw_settings(void) {
             return;
         }
     }
-    if (button(x + w - 94, y + h - 24, 80, 16, "BACK", 1, UI_PANEL2) || IsKeyPressed(KEY_ESCAPE)) { settingsOpen = 0; save_write(); }
+    if (button(x + w - 94, y + h - 24, 80, 16, "BACK", 1, UI_PANEL2) || esc_pressed()) { settingsOpen = 0; save_write(); }
     uiUsed = 1;
 }
 
@@ -1864,7 +1870,7 @@ static void scene_levels(void) {
         TS("Perfect (camp 99%+): +1", x + 10, y + 214, UI_DIM);
         ico_cur(CUR_STAR, x + 10 + TW("Perfect (camp 99%+): +1") + 3, y + 215);
         if (button(x + w - 92, y + h - 24, 82, 18, "PLAY", 1, (Color){40, 110, 70, 255}) || IsKeyPressed(KEY_ENTER)) enter_level(l, selMode);
-        else if (button(x + w - 176, y + h - 24, 78, 18, "BACK", 1, UI_PANEL2) || IsKeyPressed(KEY_ESCAPE)) selLevel = -1;
+        else if (button(x + w - 176, y + h - 24, 78, 18, "BACK", 1, UI_PANEL2) || esc_pressed()) selLevel = -1;
         uiUsed = 1;
     } else {
         TS("Pick a level. Each clear unlocks the next one.", 10, SH - 12, UI_DIM);
@@ -1875,7 +1881,7 @@ static void scene_levels(void) {
             if ((button(SW - 118, SH - 15, 20, 13, "<", levPage > 0, UI_PANEL2) || IsKeyPressed(KEY_LEFT)) && levPage > 0) levPage--;
             if ((button(SW - 26, SH - 15, 20, 13, ">", levPage < pages - 1, UI_PANEL2) || IsKeyPressed(KEY_RIGHT)) && levPage < pages - 1) levPage++;
         }
-        if (IsKeyPressed(KEY_ESCAPE)) { scene = SC_TITLE; demo_start(); }
+        if (esc_pressed()) { scene = SC_TITLE; demo_start(); }
     }
     topbar_menu();
 }
@@ -2216,7 +2222,7 @@ static void scene_tree(void) {
     char b[96];
     snprintf(b, sizeof b, "%d / %d upgrades owned   drag to pan   shift+click buys max", owned, NNODES);
     TS(b, 156, SH - 13, UI_DIM);
-    if (IsKeyPressed(KEY_ESCAPE)) scene = SC_LEVELS;
+    if (esc_pressed()) scene = SC_LEVELS;
     topbar_menu();
 }
 
@@ -3144,7 +3150,7 @@ static void draw_pause(void) {
     R(0, 0, SW, SH, (Color){0, 0, 0, 120});
     panel(x, y, w, h, UI_PANEL);
     TC("PAUSED", x + w / 2, y + 8, UI_GOLD);
-    if (button(x + 20, y + 24, w - 40, 18, "RESUME", 1, (Color){40, 110, 70, 255}) || IsKeyPressed(KEY_ESCAPE)) pauseMenu = 0;
+    if (button(x + 20, y + 24, w - 40, 18, "RESUME", 1, (Color){40, 110, 70, 255}) || esc_pressed()) pauseMenu = 0;
     else if (button(x + 20, y + 46, w - 40, 18, "RESTART", 1, UI_PANEL2)) enter_level(curLevel, curMode);
     else if (button(x + 20, y + 68, w - 40, 18, "HOW TO PLAY", 1, UI_PANEL2)) { helpOpen = 1; pauseMenu = 0; }
     else if (button(x + 20, y + 90, w - 40, 18, "SETTINGS", 1, UI_PANEL2)) settingsOpen = 1;
@@ -3180,7 +3186,7 @@ static void draw_help(void) {
         "Water gushes from the geysers - plan around them.",
     };
     for (int i = 0; i < (int)(sizeof L / sizeof L[0]); i++) TS(L[i], x + 14, y + 24 + i * 12, i < 2 || i > 13 ? UI_TEXT : (Color){180, 200, 230, 255});
-    if (button(x + w / 2 - 40, y + h - 22, 80, 16, "GOT IT", 1, (Color){40, 110, 70, 255}) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_ESCAPE)) {
+    if (button(x + w / 2 - 40, y + h - 22, 80, 16, "GOT IT", 1, (Color){40, 110, 70, 255}) || IsKeyPressed(KEY_ENTER) || esc_pressed()) {
         helpOpen = 0;
         SV.seenTips = 1;
         save_write();
@@ -3203,7 +3209,7 @@ static void play_keys(void) {
         else paused = !paused;
     }
     if (IsKeyPressed(KEY_TAB)) { speedIdx = (speedIdx + 1) % 3; paused = 0; }
-    if (IsKeyPressed(KEY_ESCAPE)) {
+    if (esc_pressed()) {
         if (tool != TOOL_NONE) cancel_tool();
         else if (selTurret >= 0) selTurret = -1;
         else pauseMenu = 1;
@@ -3365,6 +3371,7 @@ static void shot(const char *name) {
 
 static void frame_draw(float dt) {
     uiUsed = 0;
+    escUsed = 0;
     if (scene == SC_TITLE) title_update(dt);
     else if (scene == SC_PLAY) play_update(dt);
     else g_sfxMute = 0;
