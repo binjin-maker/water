@@ -55,7 +55,6 @@ static int tool, toolType, toolBuild, aimTurret = -1, selTurret = -1, abSel, wal
 static int pendX, pendY;
 static float carryHP = -1;
 static int carryFlv;
-#define PV_W 216
 static void turret_card_panel(int t, int b, int x, int y, int alignBottom);
 static int wx0, wy0;
 static int paused, pauseMenu, settingsOpen, helpOpen, resultsDone;
@@ -413,7 +412,7 @@ static inline float wd_at(int x, int y) {
 }
 
 #define WT 0.15f
-static void compose(void) {
+static void compose_rect(int RW, int RH, const uint32_t *tc, uint32_t *out, int ostride) {
     int lava = S->theme == THEME_LAVA;
     static const uint8_t PW[6][3] = {{156, 212, 248}, {96, 166, 230}, {66, 134, 214}, {48, 108, 198}, {38, 88, 178}, {30, 70, 156}};
     static const uint8_t PL[6][3] = {{255, 220, 130}, {252, 168, 64}, {240, 128, 42}, {220, 96, 32}, {196, 70, 26}, {168, 50, 22}};
@@ -423,8 +422,9 @@ static void compose(void) {
     water_field();
     for (int c = 0; c < NCELL; c++)
         if (S->mud[c]) S->mud[c] = (uint8_t)(S->mud[c] * 63 / 64);
-    for (int y = 0; y < MH; y++)
-        for (int x = 0; x < MW; x++) {
+    int MY = RH + 2 < MH ? RH + 2 : MH, MX = RW + 2 < MW ? RW + 2 : MW;
+    for (int y = 0; y < MY; y++)
+        for (int x = 0; x < MX; x++) {
             int p = y * MW + x;
             uint8_t m = 0;
             if (!S->land[p] && S->solid[p] < SO_WALL) {
@@ -435,14 +435,14 @@ static void compose(void) {
             }
             wMask[p] = m;
         }
-    for (int y = 0; y < MH; y++) {
-        for (int x = 0; x < MW; x++) {
-            int p = y * MW + x;
+    for (int y = 0; y < RH; y++) {
+        for (int x = 0; x < RW; x++) {
+            int p = y * MW + x, o = y * ostride + x;
             int so = S->solid[p];
-            if (so >= SO_WALL && so != SO_TURRET) { frameBuf[p] = wall_color(p, so, x, y); continue; }
-            uint32_t c = tcol[p];
+            if (so >= SO_WALL && so != SO_TURRET) { out[o] = wall_color(p, so, x, y); continue; }
+            uint32_t c = tc[p];
             int m = wMask[p];
-            if (!m) { frameBuf[p] = c; continue; }
+            if (!m) { out[o] = c; continue; }
             int ci = (y >> 1) * GW + (x >> 1);
             int pc = S->pc[p];
             uint32_t hh = hsh(x, y, fno >> 2);
@@ -485,9 +485,12 @@ static void compose(void) {
                 alpha = fmaxf(alpha, 0.85f * mm);
             }
             float ia = 1.f - alpha;
-            frameBuf[p] = PK((int)((c & 255) * ia + wr * alpha), (int)((c >> 8 & 255) * ia + wg * alpha), (int)((c >> 16 & 255) * ia + wb * alpha));
+            out[o] = PK((int)((c & 255) * ia + wr * alpha), (int)((c >> 8 & 255) * ia + wg * alpha), (int)((c >> 16 & 255) * ia + wb * alpha));
         }
     }
+}
+static void compose(void) {
+    compose_rect(MW, MH, tcol, frameBuf, MW);
     UpdateTexture(mapTex, frameBuf);
 }
 
@@ -1160,42 +1163,67 @@ static void draw_geysers(void) {
             if (!have && lt < 0) { lava = s->type == PT_LAVA; have = 1; }
         }
         float tt = (float)T + k * 3.7f;
-        int shake = warn > 0 ? (int)lroundf(sinf(tt * 55.f) * warn) : 0;
+        float rate = !L->started ? 0.f : gush > 0.05f ? 1.1f + 1.2f * gush : warn > 0 ? 2.4f : 0.5f;
+        float amp = !L->started ? 0.f : gush > 0.05f ? 0.7f + 0.7f * gush : warn > 0 ? 0.6f + 0.5f * warn : 0.6f;
+        float since = 9.f, burst = 0;
+        int sn = 0;
+        if (rate > 0) {
+            float ph = tt * rate;
+            sn = (int)floorf(ph);
+            since = (ph - sn) / rate;
+            amp *= 0.55f + 0.45f * ((hsh(sn, k, 5) & 255) / 255.f);
+            burst = expf(-since * 7.f) * amp;
+        }
+        float vib = (L->started ? 0.35f : 0.f) + warn + gush * 0.9f + burst * 1.6f;
+        int shake = (int)lroundf(sinf(tt * 57.f) * vib), shy = (int)lroundf(sinf(tt * 43.f + 1.3f) * vib * 0.5f);
+        float wn = 0;
+        int wc = 0, gx0 = (int)vx >> 1, gy0 = (int)vy >> 1;
+        for (int dy = -3; dy <= 3; dy++)
+            for (int dx = -3; dx <= 3; dx++) {
+                int gx = gx0 + dx, gy = gy0 + dy;
+                if (gx < 0 || gy < 0 || gx >= GW || gy >= GH) continue;
+                wn += S->g[gy * GW + gx].n; wc++;
+            }
+        float sub = wc ? clampf((wn / wc - 0.1f) / 0.25f, 0, 1) : 0, ra = 1.f - sub;
         Color dk = lava ? (Color){150, 40, 14, 255} : (Color){30, 84, 160, 255};
         Color md = lava ? (Color){240, 110, 30, 255} : (Color){64, 140, 222, 255};
         Color lt = lava ? (Color){255, 200, 90, 255} : (Color){160, 214, 255, 255};
         Color wt = lava ? (Color){255, 244, 200, 255} : (Color){236, 248, 255, 255};
-        DrawEllipse((int)vx, (int)vy + 1, 10.f, 6.5f, (Color){8, 16, 28, 70});
-        for (int j = 0; j < 11; j++) {
-            float a = j * 2 * PI / 11 + (hsh(j, k, 7) & 7) * 0.05f;
-            int rx = (int)lroundf(vx + cosf(a) * 6.5f) + shake, ry = (int)lroundf(vy + sinf(a) * 4.2f);
-            int big = (hsh(j, k, 3) & 3) == 0;
-            Color rc = lava ? (Color){58, 48, 48, 255} : (Color){104, 98, 90, 255};
-            Color rh = lava ? (Color){96, 78, 72, 255} : (Color){156, 148, 136, 255};
-            Color rd = lava ? (Color){30, 24, 24, 255} : (Color){60, 56, 52, 255};
-            R(rx - 1, ry - 1, big ? 3 : 2, 2, rc);
-            R(rx - 1, ry - 1, big ? 2 : 1, 1, rh);
-            R(rx - 1, ry + 1, big ? 3 : 2, 1, rd);
+        if (ra > 0.01f) {
+            DrawEllipse((int)vx, (int)vy + 1, 10.f, 6.5f, (Color){8, 16, 28, (unsigned char)(70 * ra)});
+            for (int j = 0; j < 11; j++) {
+                float a = j * 2 * PI / 11 + (hsh(j, k, 7) & 7) * 0.05f;
+                int rx = (int)lroundf(vx + cosf(a) * 6.5f) + shake, ry = (int)lroundf(vy + sinf(a) * 4.2f) + ((j & 1) ? shy : 0);
+                int big = (hsh(j, k, 3) & 3) == 0;
+                Color rc = lava ? (Color){58, 48, 48, 255} : (Color){104, 98, 90, 255};
+                Color rh = lava ? (Color){96, 78, 72, 255} : (Color){156, 148, 136, 255};
+                Color rd = lava ? (Color){30, 24, 24, 255} : (Color){60, 56, 52, 255};
+                R(rx - 1, ry - 1, big ? 3 : 2, 2, CA(rc, ra));
+                R(rx - 1, ry - 1, big ? 2 : 1, 1, CA(rh, ra));
+                R(rx - 1, ry + 1, big ? 3 : 2, 1, CA(rd, ra));
+            }
         }
-        DrawEllipse((int)vx, (int)vy, 4.6f, 3.f, dk);
-        DrawEllipse((int)vx, (int)vy - 1, 3.4f, 1.8f, md);
-        for (int j = 0; j < 2; j++) {
-            float ph = fmodf(tt * (0.7f + gush + warn * 1.5f) + j * 0.5f, 1.f);
-            DrawEllipseLines((int)vx, (int)vy, 1.f + ph * 4.f, 0.6f + ph * 2.6f, CA(lt, 0.6f * (1 - ph)));
+        DrawEllipse((int)vx + shake, (int)vy, 4.6f, 3.f, CA(dk, 0.35f + 0.65f * ra));
+        DrawEllipse((int)vx + shake, (int)vy - 1, 3.4f, 1.8f, md);
+        for (int j = 0; j < 2 + (sub > 0.2f ? 2 : 0); j++) {
+            float ph = fmodf(tt * (0.7f + gush + warn * 1.5f + sub * 0.6f) + j * 0.5f, 1.f), rr = sub > 0.2f ? 7.f : 4.f;
+            DrawEllipseLines((int)vx + shake, (int)vy, 1.f + ph * rr, 0.6f + ph * rr * 0.65f, CA(sub > 0.2f ? wt : lt, (0.6f + 0.2f * sub) * (1 - ph)));
         }
+        if (since < 0.5f && burst > 0.05f) DrawEllipseLines((int)vx, (int)vy + 1, 3.f + since * 26.f, 2.f + since * 16.f, CA(wt, 0.7f * (1.f - since * 2.f) * fminf(1.f, burst * 1.5f)));
         for (int j = 0; j < 4; j++) {
-            uint32_t h = hsh((int)floorf(tt * (5.f + 10.f * warn) + j * 0.25f), j, k);
+            uint32_t h = hsh((int)floorf(tt * (5.f + 10.f * warn + 8.f * gush) + j * 0.25f), j, k);
             R((int)vx - 3 + (int)(h % 7u) + shake, (int)vy - 2 + (int)((h >> 4) % 4u), 1, 1, CA(wt, 0.8f));
         }
-        float H = 1.5f + 15.f * gush + 5.f * warn * (0.6f + 0.4f * sinf(tt * 31.f)) + (L->started ? 0.f : 1.5f + sinf(tt * 2.f));
+        float H = 1.5f + 15.f * gush + 5.f * warn * (0.6f + 0.4f * sinf(tt * 31.f)) + burst * 11.f + (L->started ? 0.f : 1.5f + sinf(tt * 2.f));
         H = fminf(H, vy - 2.f);
-        float W = 1.2f + 1.8f * gush + 0.6f * warn;
-        if (gush > 0.05f) DrawEllipse((int)vx + shake, (int)vy, 2.5f + 2.f * gush, 1.4f + gush, CA(wt, 0.55f));
+        float W = 1.2f + 1.8f * gush + 0.6f * warn + 0.9f * burst;
+        if (gush > 0.05f || burst > 0.2f) DrawEllipse((int)vx + shake, (int)vy, 2.5f + 2.f * gush + burst, 1.4f + gush + burst * 0.5f, CA(wt, 0.55f));
         for (int yy = 0; yy < (int)H; yy++) {
             float q = (float)yy / fmaxf(H, 1.f), hw = W * (1.f - 0.25f * q) * (0.8f + 0.2f * sinf(yy * 1.3f + tt * 20.f));
-            if (H > 5 && yy >= (int)H - 2) hw += 1.2f + gush;
+            if (H > 5 && yy >= (int)H - 2) hw += 1.2f + gush + burst;
             Color c = q > 0.8f ? wt : q > 0.4f ? lt : md;
-            int x0 = (int)lroundf(vx - hw) + shake, w = (int)lroundf(hw * 2) + 1;
+            int wob = (int)lroundf(sinf(yy * 0.7f - tt * 14.f) * vib * 0.6f);
+            int x0 = (int)lroundf(vx - hw) + shake + wob, w = (int)lroundf(hw * 2) + 1;
             R(x0, (int)vy - 1 - yy, w, 1, c);
             R(x0, (int)vy - 1 - yy, 1, 1, CA(wt, 0.75f));
             if (w > 2) R(x0 + w - 1, (int)vy - 1 - yy, 1, 1, CA(dk, 0.6f));
@@ -1217,6 +1245,19 @@ static void draw_geysers(void) {
             if (y > vy + 3) continue;
             R((int)x, (int)y, 1, 1, CA(j & 1 ? lt : wt, 0.9f * (1.f - ph)));
         }
+        if (rate > 0 && since < 1.1f && amp > 0.05f) {
+            int ns = 8 + (int)(16 * amp);
+            float sy0 = vy - 2 - fminf(H, 4.f + 6.f * amp);
+            for (int j = 0; j < ns; j++) {
+                uint32_t h = hsh(j, sn, k + 31);
+                float a = -PI / 2 + (((h & 255) / 255.f) - 0.5f) * 2.6f, v = (16.f + 30.f * ((h >> 8 & 255) / 255.f)) * (0.55f + amp);
+                float x = vx + cosf(a) * v * since, y = sy0 + sinf(a) * v * since + 45.f * since * since;
+                if (y > vy + 5 || since > 1.f) continue;
+                Color c = (h >> 16) & 1 ? wt : lt;
+                int big = since < 0.25f && ((h >> 17) & 3) == 0;
+                R((int)x, (int)y, big ? 2 : 1, big ? 2 : 1, CA(c, 0.95f * (1.f - since)));
+            }
+        }
         if (!L->started) {
             for (int j = 0; j < 3; j++) {
                 float ph = fmodf(tt * 0.55f + j / 3.f, 1.f), d = 12.f + ph * 26.f;
@@ -1229,9 +1270,9 @@ static void draw_geysers(void) {
                 }
             }
         }
-        if (lava && (gush > 0 || warn > 0)) {
+        if (lava && (gush > 0 || warn > 0 || burst > 0.1f)) {
             BeginBlendMode(BLEND_ADDITIVE);
-            DrawCircleGradient((int)vx, (int)(vy - H * 0.5f), 6.f + H * 0.5f, (Color){255, 120, 30, (unsigned char)(90 * fmaxf(gush, warn))}, (Color){255, 80, 20, 0});
+            DrawCircleGradient((int)vx, (int)(vy - H * 0.5f), 6.f + H * 0.5f, (Color){255, 120, 30, (unsigned char)(90 * fmaxf(fmaxf(gush, warn), burst))}, (Color){255, 80, 20, 0});
             EndBlendMode();
         }
     }
@@ -1331,17 +1372,32 @@ static void draw_world_objects(void) {
         Ring *g = &G.rg[i];
         float k = 1 - g->life / g->lifeMax;
         if (g->kind == 4) {
-            float rr = g->r * (0.55f + 0.6f * k);
-            Color c = k < 0.25f ? (Color){255, 252, 230, 255} : k < 0.55f ? (Color){255, 226, 110, 255} : (Color){246, 160, 60, 255};
-            c.a = (unsigned char)(255 * (1 - k * k));
-            int R0 = (int)ceilf(rr);
+            float rr = g->r * (0.5f + 0.65f * sqrtf(k));
+            unsigned char al = (unsigned char)(255 * (1 - k * k * k));
+            int R0 = (int)ceilf(rr), gx = (int)g->x, gy = (int)g->y;
             for (int yy = -R0; yy <= R0; yy++)
                 for (int xx = -R0; xx <= R0; xx++) {
                     float d2 = (float)(xx * xx + yy * yy);
                     if (d2 > rr * rr) continue;
-                    if (d2 > (rr - 1.5f) * (rr - 1.5f) && (hsh(xx, yy, i) & 1)) continue;
-                    R((int)g->x + xx, (int)g->y + yy, 1, 1, c);
+                    float d = sqrtf(d2) / rr, n = (hsh(xx + gx, yy + gy, i) & 255) / 255.f;
+                    if (d < k * 1.15f - 0.3f + n * 0.3f) continue;
+                    if (d > 1.f - n * 0.3f * k) continue;
+                    float heat = (1 - k) * (1.25f - d * 0.65f) + n * 0.15f;
+                    Color c = heat > 0.85f ? (Color){255, 252, 230, al} : heat > 0.66f ? (Color){255, 226, 110, al} : heat > 0.46f ? (Color){252, 158, 50, al} : heat > 0.28f ? (Color){206, 78, 30, al} : (Color){84, 58, 54, al};
+                    R(gx + xx, gy + yy, 1, 1, c);
                 }
+            continue;
+        }
+        if (g->kind == 6) {
+            BeginBlendMode(BLEND_ADDITIVE);
+            DrawCircleGradient((int)g->x, (int)g->y, g->r, (Color){255, 246, 210, (unsigned char)(230 * (1 - k))}, (Color){255, 170, 60, 0});
+            EndBlendMode();
+            continue;
+        }
+        if (g->kind == 7) {
+            float rr = g->r * (0.5f + 1.9f * k);
+            DrawCircleLines((int)g->x, (int)g->y, rr, (Color){255, 244, 220, (unsigned char)(180 * (1 - k))});
+            DrawCircleLines((int)g->x, (int)g->y, rr - 1.f, (Color){255, 200, 140, (unsigned char)(90 * (1 - k))});
             continue;
         }
         Color c = g->kind == 0 ? (Color){255, 170, 70, 255} : g->kind == 1 ? (Color){200, 236, 255, 255} : g->kind == 2 ? (Color){255, 255, 200, 255} : g->kind == 5 ? (Color){150, 228, 255, 255} : (Color){190, 130, 255, 255};
@@ -1354,6 +1410,11 @@ static void draw_world_objects(void) {
         DrawCircle((int)f->x, (int)f->y, 1.5f + (1 - k) * 2.5f, (Color){62, 56, 58, (unsigned char)(110 * fminf(1, k * 1.5f) * fminf(1, (1 - k) * 6))});
     }
     BeginBlendMode(BLEND_ADDITIVE);
+    for (int z = 0; z < G.nfz; z++) {
+        FireZone *f = &G.fz[z];
+        float k = f->life / f->lifeMax, fl = 0.75f + 0.25f * sinf((float)T * 23.f + z * 1.9f);
+        DrawCircleGradient((int)f->x, (int)f->y, f->r * 1.2f, (Color){255, 130, 40, (unsigned char)(80 * fminf(1.f, k * 3.f) * fl)}, (Color){255, 80, 20, 0});
+    }
     for (int i = 0; i < G.ntur; i++) {
         Turret *t = &G.tur[i];
         if (!t->alive || t->type != TT_SCORCHER || !t->firing || t->fall > 0) continue;
@@ -1415,6 +1476,7 @@ static void draw_world_objects(void) {
         else if (f->kind == 6 || f->kind == 7) c.a = (unsigned char)(c.a * fminf(1, k * 2));
         else c.a = (unsigned char)(c.a * fminf(1, k * 3));
         if (f->kind == 1 && k > 0.5f) sz = 2;
+        if (f->kind == 13 && k > 0.45f) sz = 2;
         R((int)f->x - sz / 2, (int)f->y - sz / 2, sz, sz, c);
     }
     for (int i = 0; i < G.nln; i++) {
@@ -2037,7 +2099,7 @@ static const char *const *node_icon(int idx) {
         static const char *const *SP[TT_COUNT][2] = {{IC_BURST, IC_PIERCE}, {IC_CONE, IC_FLAME}, {IC_BATTERY, IC_ZIGZAG}, {IC_LENS, IC_TWIN}, {IC_BLADES, IC_SPIRAL}, {IC_BOMB, IC_FUSE}, {IC_HOURGL, IC_WELL}};
         static const struct { const char *k; const char *const *ic; } T1[] = {
             {"dmg", IC_BULLET}, {"dmg2", IC_SHELL}, {"rate", IC_CHEV}, {"rate2", IC_BOLT}, {"rng", IC_RANGE}, {"rng2", IC_ARROW},
-            {"cnt", IC_PLUS1}, {"cnt2", IC_CRATE}, {"hp", IC_SHIELD}, {"hp2", IC_BULWARK}, {"mast", IC_CROWN}, {"rld", IC_RELOAD},
+            {"cnt", IC_PLUS1}, {"cnt2", IC_CRATE}, {"hp", IC_SHIELD}, {"hp2", IC_BULWARK}, {"mast", IC_CROWN}, {"rld", IC_RELOAD}, {"fire", IC_FLAME},
         };
         if (!strcmp(u, "s1")) return SP[n->tt][0];
         if (!strcmp(u, "s2")) return SP[n->tt][1];
@@ -2163,7 +2225,7 @@ static void scene_tree(void) {
         if (ntt >= 0) {
             int nb = node_build(hovN);
             if (nb < 0) nb = ST.t[ntt].buildOwned[SV.buildSel[ntt]] ? SV.buildSel[ntt] : 0;
-            turret_card_panel(ntt, nb, mx < SW / 2 ? SW - PV_W - 12 : 4, 20, 0);
+            turret_card_panel(ntt, nb, mx < SW / 2 ? SW - PVW * 2 - 12 : 4, 20, 0);
         }
         tip(UI_TEXT, "%s", n->name);
         tip(UI_DIM, "%s", n->desc);
@@ -2270,330 +2332,83 @@ static void select_wall(void) {
     sfx_play(SFX_CLICK);
 }
 
-#define PV_N 150
-#define PV_H 64
-#define PV_HP 60.f
-typedef struct { float x, y, vx, vy, hp, burn; int on; } PvDrop;
-typedef struct { float x, y, vx, vy, dist, trav; int pierce, on; } PvShot;
-static PvDrop pvd[PV_N];
-static PvShot pvs[32];
-static Turret pvt;
-static int pvType = -1, pvBuild = -1, pvNz, pvBeamN, pvShell, pvFiring;
-static float pvCd, pvSpawn, pvDps, pvKps, pvLps, pvBeamT, pvBeamA[3], pvPend, pvZapT, pvShT, pvShTT, pvShX, pvShY, pvBoomT, pvBoomX, pvBoomY, pvBoomR, pvVoidT, pvVx, pvVy, pvSpin, pvFlash;
-static float pvZap[24][2];
-static double pvDealt, pvKills, pvLeaks;
+static Sim *pvSim;
+static Game *pvGame, *pvHold;
+static RenderTexture2D pvRT;
+static Texture2D pvTex;
+static uint32_t *pvTc, *pvBuf;
+static int pvReqT = -1, pvReqB, pvCurT = -1, pvCurB = -1, pvReady, pvAng[MAXTUR], pvAngHold[MAXTUR];
+static float pvDps, pvKps, pvLps, pvSig;
+static double pvD0, pvK0, pvA0;
 
-static void pv_reset(int t, int b) {
-    pvType = t; pvBuild = b;
-    turret_calc(t, b, &pvt);
-    memset(pvd, 0, sizeof pvd);
-    memset(pvs, 0, sizeof pvs);
-    pvCd = 0.6f; pvSpawn = 0; pvDps = pvKps = pvLps = 0; pvBeamT = pvPend = pvZapT = pvBoomT = pvVoidT = 0; pvShell = 0; pvFlash = 0;
-    for (int i = 0; i < 40; i++) {
-        PvDrop *d = &pvd[i];
-        d->on = 1; d->x = 70 + frand() * (PV_W - 70); d->y = PV_H / 2 + frands() * 14; d->vx = -24 - frand() * 8; d->vy = frands() * 3; d->hp = PV_HP;
+static void pv_frame(float dt) {
+    int t = pvReqT, b = pvReqB;
+    pvReqT = -1;
+    if (t < 0) return;
+    if (!pvSim) {
+        pvSim = sim_new();
+        pvGame = calloc(1, sizeof(Game));
+        pvHold = malloc(sizeof(Game));
+        pvRT = LoadRenderTexture(PVW, PVH);
+        SetTextureFilter(pvRT.texture, TEXTURE_FILTER_POINT);
+        Image im = GenImageColor(PVW, PVH, BLACK);
+        pvTex = LoadTextureFromImage(im);
+        UnloadImage(im);
+        pvTc = calloc(NPIX, sizeof(uint32_t));
+        pvBuf = calloc(PVW * PVH, sizeof(uint32_t));
     }
-}
-
-static void pv_hit(PvDrop *d, float dmg) {
-    if (!d->on) return;
-    float h = d->hp;
-    d->hp -= dmg;
-    pvDealt += dmg < h ? dmg : h;
-    if (d->hp <= 0) { d->on = 0; pvKills += 1; }
-}
-
-static int pv_nearest(float x, float y, float r, int skip0, const int *skip, int ns) {
-    int best = -1;
-    float bd = r * r;
-    for (int i = 0; i < PV_N; i++) {
-        if (!pvd[i].on) continue;
-        int sk = 0;
-        for (int q = skip0; q < ns; q++) if (skip[q] == i) { sk = 1; break; }
-        if (sk) continue;
-        float d2 = sq(pvd[i].x - x) + sq(pvd[i].y - y);
-        if (d2 < bd) { bd = d2; best = i; }
+    Sim *ms = S;
+    int mute = g_sfxMute;
+    memcpy(pvHold, &G, sizeof G);
+    memcpy(&G, pvGame, sizeof G);
+    S = pvSim;
+    memcpy(pvAngHold, angIdx, sizeof angIdx);
+    memcpy(angIdx, pvAng, sizeof angIdx);
+    g_sfxMute = 1;
+    if (!pvReady) {
+        preview_begin();
+        for (int i = 0; i < 160; i++) game_update(1 / 60.f);
+        pvReady = 1; pvCurT = -1;
     }
-    return best;
-}
-
-static void pv_splash(float x, float y, float r, float dmg) {
-    for (int i = 0; i < PV_N; i++)
-        if (pvd[i].on && sq(pvd[i].x - x) + sq(pvd[i].y - y) <= r * r) pv_hit(&pvd[i], dmg);
-}
-
-static void pv_step(float dt) {
-    const float TX = 16, TY = PV_H / 2;
-    if (dt < 1e-4f) return;
-    Turret *t = &pvt;
-    pvDealt = pvKills = pvLeaks = 0;
-    pvSpin += dt * (t->type == TT_GUST ? 20.f : 4.f);
-    pvSpawn += dt * 34.f;
-    while (pvSpawn >= 1) {
-        pvSpawn -= 1;
-        for (int i = 0; i < PV_N; i++)
-            if (!pvd[i].on) {
-                PvDrop *d = &pvd[i];
-                d->on = 1; d->x = PV_W + 2; d->y = PV_H / 2 + frands() * 18; d->vx = -24 - frand() * 10; d->vy = frands() * 4; d->hp = PV_HP; d->burn = 0;
-                break;
-            }
+    Turret q;
+    turret_calc(t, b, &q);
+    float sig = q.dmg * 1.3f + q.rate * 7.1f + q.range * 0.37f + q.s1 * 3.3f + q.s2 * 5.9f + q.s3 * 11.f + q.magMax * 0.17f + q.rldMax * 2.3f;
+    if (t != pvCurT || b != pvCurB || fabsf(sig - pvSig) > 1e-3f) {
+        const float PX = 50, PY = 12, RY = 31;
+        float aim = atan2f(RY - PY, 30 - PX);
+        if (t == TT_LANCE) aim = atan2f(RY - PY, 8 - PX);
+        if (t == TT_GUST) aim = atan2f(RY - PY, 18 - PX);
+        preview_turret(t, b, (int)PX, (int)PY, aim, PX + 4, RY);
+        pvCurT = t; pvCurB = b; pvSig = sig;
+        pvDps = pvKps = pvLps = 0;
+        pvD0 = S->dealt; pvK0 = S->killed; pvA0 = S->absorbed;
     }
-    for (int i = 0; i < PV_N; i++) {
-        PvDrop *d = &pvd[i];
-        if (!d->on) continue;
-        d->vy += (TY - d->y) * 0.25f * dt;
-        if (d->vx > -26.f) d->vx -= 14.f * dt;
-        d->x += d->vx * dt; d->y += d->vy * dt;
-        if (d->y < 3) { d->y = 3; d->vy = fabsf(d->vy); }
-        if (d->y > PV_H - 3) { d->y = PV_H - 3; d->vy = -fabsf(d->vy); }
-        if (d->burn > 0) { d->burn -= dt; pv_hit(d, 55.f * dt); }
-        if (d->on && d->x < TX + 5) { d->on = 0; pvLeaks += 1; }
-        if (d->x > PV_W + 30) d->on = 0;
+    float st = fminf(dt, 1 / 30.f);
+    if (st > 0) {
+        game_update(st);
+        float a = 1.f - expf(-st / 1.5f);
+        pvDps += ((float)(S->dealt - pvD0) / st - pvDps) * a;
+        pvKps += ((float)(S->killed - pvK0) / st - pvKps) * a;
+        pvLps += ((float)(S->absorbed - pvA0) / st - pvLps) * a;
+        pvD0 = S->dealt; pvK0 = S->killed; pvA0 = S->absorbed;
     }
-    if (pvBeamT > 0) pvBeamT -= dt;
-    if (pvZapT > 0) pvZapT -= dt;
-    if (pvBoomT > 0) pvBoomT -= dt;
-    if (pvFlash > 0) pvFlash -= dt;
-    if (t->magMax > 0 && t->rld > 0) { t->rld -= dt; if (t->rld <= 0) { t->rld = 0; t->mag = t->magMax; } }
-    if (pvCd > 0) pvCd -= dt;
-    int can = pvCd <= 0 && t->rld <= 0;
-    pvFiring = 0;
-    switch (t->type) {
-    case TT_REPEATER: {
-        int tg = pv_nearest(TX, TY, t->range, 0, NULL, 0);
-        if (tg >= 0 && can) {
-            pvCd += 1.f / t->rate;
-            int n = t->s3 > 0 ? (int)t->s3 : 1;
-            float a0 = atan2f(pvd[tg].y - TY, pvd[tg].x - TX), dist = sqrtf(sq(pvd[tg].x - TX) + sq(pvd[tg].y - TY));
-            for (int k = 0; k < n; k++)
-                for (int q = 0; q < 32; q++)
-                    if (!pvs[q].on) {
-                        float a = a0 + (n > 1 ? (k - (n - 1) * 0.5f) * 0.11f : frands() * 0.03f);
-                        pvs[q] = (PvShot){TX + cosf(a) * 9, TY + sinf(a) * 9, cosf(a) * 320, sinf(a) * 320, dist - 9, 0, (int)t->s2, 1};
-                        break;
-                    }
-            pvFlash = 0.06f; pvFiring = 1;
-            if (t->magMax > 0 && (t->mag -= 1) < 0.999f) { t->mag = 0; t->rld = t->rldMax; }
-        }
-        for (int q = 0; q < 32; q++) {
-            PvShot *p = &pvs[q];
-            if (!p->on) continue;
-            float st = 320 * dt;
-            p->x += p->vx * dt; p->y += p->vy * dt; p->trav += st;
-            if (p->trav >= p->dist) {
-                pv_splash(p->x, p->y, fmaxf(1.5f, t->s1), t->dmg);
-                if (p->pierce-- > 0) p->dist += 10; else p->on = 0;
-            }
-            if (p->x > PV_W + 4 || p->trav > t->range * 1.3f) p->on = 0;
-        }
-        break;
-    }
-    case TT_SCORCHER: {
-        float half = t->s1 * PI / 180.f;
-        int any = 0;
-        for (int i = 0; i < PV_N; i++) {
-            PvDrop *d = &pvd[i];
-            if (!d->on) continue;
-            float dx = d->x - TX, dy = d->y - TY, dd = sqrtf(dx * dx + dy * dy);
-            if (dd > t->range || dd < 1 || fabsf(atan2f(dy, dx)) > half) continue;
-            any = 1;
-            pv_hit(d, t->dmg * dt);
-            if (d->on && t->s2 > 0 && frand() < t->s2 * dt * 3) d->burn = 2.f;
-        }
-        pvFiring = any;
-        break;
-    }
-    case TT_ARC: {
-        if (!can) break;
-        int cur = pv_nearest(TX, TY, t->range, 0, NULL, 0);
-        if (cur < 0) break;
-        pvCd += 1.f / t->rate;
-        int hit[96], nh = 0, ch = (int)t->s1;
-        if (ch > 90) ch = 90;
-        pvNz = 0;
-        pvZap[pvNz][0] = TX; pvZap[pvNz][1] = TY - 4; pvNz++;
-        for (int k = 0; k < ch && cur >= 0; k++) {
-            float cx = pvd[cur].x, cy = pvd[cur].y;
-            hit[nh++] = cur;
-            if (pvNz < 24) { pvZap[pvNz][0] = cx; pvZap[pvNz][1] = cy; pvNz++; }
-            pv_hit(&pvd[cur], t->dmg);
-            for (int i = 0; i < PV_N; i++)
-                if (i != cur && pvd[i].on && sq(pvd[i].x - cx) + sq(pvd[i].y - cy) < 2.3f) pv_hit(&pvd[i], t->dmg * 0.35f);
-            cur = pv_nearest(cx, cy, t->s2, 0, hit, nh);
-        }
-        pvZapT = 0.16f; pvFlash = 0.08f;
-        break;
-    }
-    case TT_LANCE: {
-        if (pvPend > 0) { pvPend -= dt; if (pvPend <= 0) { pvBeamN = 1; pvBeamA[0] = 0; pvBeamT = 0.2f; pvFlash = 0.1f; float w = t->s1 * 0.5f + 0.8f; for (int i = 0; i < PV_N; i++) if (pvd[i].on && pvd[i].x > TX && fabsf(pvd[i].y - TY) <= w && pvd[i].x - TX <= t->range) pv_hit(&pvd[i], t->dmg); } }
-        if (!can) break;
-        int any = 0;
-        for (int i = 0; i < PV_N; i++) if (pvd[i].on && pvd[i].x > TX && pvd[i].x - TX < t->range && fabsf(pvd[i].y - TY) < 3) any = 1;
-        if (!any) { pvCd = 0.15f; break; }
-        pvCd += 1.f / t->rate;
-        pvBeamN = t->s3 == 3 ? 3 : 1;
-        for (int k = 0; k < pvBeamN; k++) {
-            float a = pvBeamN == 3 ? (k - 1) * 0.17f : 0, ca = cosf(a), sa = sinf(a), w = t->s1 * 0.5f + 0.8f;
-            pvBeamA[k] = a;
-            for (int i = 0; i < PV_N; i++) {
-                if (!pvd[i].on) continue;
-                float dx = pvd[i].x - TX, dy = pvd[i].y - TY, al = dx * ca + dy * sa, pe = fabsf(-dx * sa + dy * ca);
-                if (al > 6 && al < t->range && pe <= w) pv_hit(&pvd[i], t->dmg);
-            }
-        }
-        pvBeamT = 0.2f; pvFlash = 0.1f; pvFiring = 1;
-        if (t->s2 > 0 && frand() < t->s2) pvPend = 0.15f;
-        if (t->magMax > 0 && (t->mag -= 1) < 0.999f) { t->mag = 0; t->rld = t->rldMax; }
-        break;
-    }
-    case TT_GUST: {
-        float half = t->s1 * PI / 180.f, W = 22.f + t->dmg * 0.03f, kr = fminf(1.f, 5.f * dt);
-        int radial = t->s3 > 0;
-        for (int i = 0; i < PV_N; i++) {
-            PvDrop *d = &pvd[i];
-            if (!d->on) continue;
-            float dx = d->x - TX, dy = d->y - TY, dd = sqrtf(dx * dx + dy * dy);
-            if (dd > t->range || dd < 1) continue;
-            float ux = 1, uy = 0;
-            if (radial) { ux = dx / dd; uy = dy / dd; } else if (fabsf(atan2f(dy, dx)) > half) continue;
-            float tw = W * (1.f - 0.5f * dd / t->range), along = d->vx * ux + d->vy * uy;
-            if (along < tw) { float dv = (tw - along) * kr; d->vx += ux * dv; d->vy += uy * dv; }
-        }
-        pvFiring = 1;
-        break;
-    }
-    case TT_HOWITZER: {
-        if (pvShell) {
-            pvShT += dt;
-            if (pvShT >= pvShTT) { pvShell = 0; pv_splash(pvShX, pvShY, t->s1, t->dmg); pvBoomT = 0.35f; pvBoomX = pvShX; pvBoomY = pvShY; pvBoomR = t->s1; }
-        }
-        if (!can) break;
-        int best = -1, bn = 0;
-        for (int i = 0; i < PV_N; i++) {
-            if (!pvd[i].on || sqrtf(sq(pvd[i].x - TX) + sq(pvd[i].y - TY)) > t->range || pvd[i].x < TX + 22) continue;
-            int n = 0;
-            for (int j = 0; j < PV_N; j++) if (pvd[j].on && sq(pvd[j].x - pvd[i].x) + sq(pvd[j].y - pvd[i].y) < t->s1 * t->s1) n++;
-            if (n > bn) { bn = n; best = i; }
-        }
-        if (best < 0 || pvShell) { if (best < 0) pvCd = 0.25f; break; }
-        pvCd += 1.f / t->rate;
-        float d = sqrtf(sq(pvd[best].x - TX) + sq(pvd[best].y - TY));
-        pvShell = 1; pvShT = 0; pvShTT = (0.55f + d / 260.f) * (1.f - t->s2);
-        pvShX = pvd[best].x + pvd[best].vx * pvShTT; pvShY = pvd[best].y;
-        pvFlash = 0.14f;
-        if (t->magMax > 0 && (t->mag -= 1) < 0.999f) { t->mag = 0; t->rld = t->rldMax; }
-        break;
-    }
-    case TT_SINGULARITY: {
-        if (pvVoidT > 0) {
-            pvVoidT -= dt;
-            float budget = t->dmg * dt;
-            for (int i = 0; i < PV_N; i++) {
-                PvDrop *d = &pvd[i];
-                if (!d->on) continue;
-                float dx = pvVx - d->x, dy = pvVy - d->y, dd = sqrtf(dx * dx + dy * dy) + 0.01f;
-                if (dd > t->s2) continue;
-                if (dd < 7.f && budget > 0) { pvDealt += d->hp; d->on = 0; pvKills += 1; budget -= 1; continue; }
-                float f = 120.f * dt * (0.5f + 0.5f * (1 - dd / t->s2));
-                d->vx += dx / dd * f; d->vy += dy / dd * f;
-            }
-        } else if (can) {
-            int tg = pv_nearest(TX + 60, TY, 60, 0, NULL, 0);
-            if (tg >= 0) { pvVx = fminf(pvd[tg].x, TX + t->range); pvVy = TY; pvVoidT = t->s1; pvCd += 1.f / t->rate; }
-        }
-        break;
-    }
-    }
-    float a = 1.f - expf(-dt / 1.5f);
-    pvDps += ((float)pvDealt / dt - pvDps) * a;
-    pvKps += ((float)pvKills / dt - pvKps) * a;
-    pvLps += ((float)pvLeaks / dt - pvLps) * a;
-}
-
-static void pv_draw(int x0, int y0) {
-    const float TX = 16, TY = PV_H / 2;
-    Turret *t = &pvt;
-    BeginScissorMode(x0, y0, PV_W, PV_H);
-    R(x0, y0, PV_W, PV_H, (Color){38, 52, 40, 255});
-    for (int i = 0; i < 40; i++) { uint32_t h = hsh(i, 3, 17); R(x0 + (int)(h % PV_W), y0 + (int)((h >> 9) % PV_H), 1, 1, (Color){52, 70, 50, 255}); }
-    R(x0, y0 + PV_H / 2 - 17, PV_W, 34, (Color){30, 42, 52, 255});
-    DrawCircleLines(x0 + (int)TX, y0 + (int)TY, t->range, (Color){255, 255, 255, 40});
-    for (int i = 0; i < PV_N; i++) {
-        PvDrop *d = &pvd[i];
-        if (!d->on) continue;
-        float k = clampf(d->hp / PV_HP, 0, 1);
-        int px = x0 + (int)d->x, py = y0 + (int)d->y;
-        R(px, py, 2, 2, d->burn > 0 ? (Color){255, 140, 50, 255} : (Color){(unsigned char)(40 + 30 * k), (unsigned char)(100 + 50 * k), (unsigned char)(190 + 50 * k), 255});
-        R(px, py, 1, 1, (Color){170, 215, 255, 255});
-    }
-    if (t->type == TT_SINGULARITY && pvVoidT > 0) {
-        DrawCircle(x0 + (int)pvVx, y0 + (int)pvVy, 5.5f, (Color){12, 4, 22, 255});
-        DrawCircleLines(x0 + (int)pvVx, y0 + (int)pvVy, 6.f + sinf((float)T * 12) * 0.8f, (Color){200, 140, 255, 255});
-        DrawCircleLines(x0 + (int)pvVx, y0 + (int)pvVy, t->s2 * (0.7f + 0.3f * fmodf((float)T * 1.7f, 1.f)), (Color){160, 110, 240, 70});
-    }
-    int fr = turret_frame(t->type, t->build, pvSpin, pvFiring);
-    turret_blit(t->type, t->build, fr, 0, x0 + (int)TX, y0 + (int)TY, 1);
-    BeginBlendMode(BLEND_ADDITIVE);
-    if (t->type == TT_SCORCHER && pvFiring) {
-        float half = t->s1 * PI / 180.f;
-        for (int q = 0; q < 2; q++) {
-            float L = t->range * (q ? 0.45f : 0.8f) * (0.9f + 0.1f * sinf((float)T * 41 + q)), h = half * (q ? 0.5f : 0.9f);
-            Vector2 a = {x0 + TX + 8, y0 + TY}, b = {a.x + cosf(-h) * L, a.y + sinf(-h) * L}, c = {a.x + cosf(h) * L, a.y + sinf(h) * L};
-            Color col = q ? (Color){255, 220, 140, 90} : (Color){255, 110, 30, 70};
-            DrawTriangle(a, b, c, col);
-            DrawTriangle(a, c, b, col);
-        }
-    }
-    if (t->type == TT_LANCE && pvBeamT > 0) {
-        float k = pvBeamT / 0.2f;
-        Color c = t->s3 < 0 ? (Color){255, 120, 230, 255} : (Color){255, 50, 50, 255};
-        for (int q = 0; q < pvBeamN; q++) {
-            Vector2 a = {x0 + TX + 9 * cosf(pvBeamA[q]), y0 + TY + 9 * sinf(pvBeamA[q])}, b = {a.x + cosf(pvBeamA[q]) * t->range, a.y + sinf(pvBeamA[q]) * t->range};
-            DrawLineEx(a, b, 3.f * k + 1.5f, CA(c, 0.55f * k));
-            DrawLineEx(a, b, 1.f, CA((Color){255, 236, 230, 255}, k));
-        }
-    }
-    if (t->type == TT_ARC && pvZapT > 0) {
-        float k = pvZapT / 0.16f;
-        for (int q = 1; q < pvNz; q++) {
-            Vector2 a = {x0 + pvZap[q - 1][0], y0 + pvZap[q - 1][1]}, b = {x0 + pvZap[q][0], y0 + pvZap[q][1]};
-            Vector2 m = {(a.x + b.x) * 0.5f + frands() * 2.f, (a.y + b.y) * 0.5f + frands() * 2.f};
-            DrawLineEx(a, m, 3, CA((Color){150, 220, 255, 255}, 0.3f * k));
-            DrawLineEx(m, b, 3, CA((Color){150, 220, 255, 255}, 0.3f * k));
-            DrawLineEx(a, m, 1, CA((Color){226, 248, 255, 255}, k));
-            DrawLineEx(m, b, 1, CA((Color){226, 248, 255, 255}, k));
-        }
-    }
-    if (t->type == TT_GUST) {
-        for (int q = 0; q < 10; q++) {
-            float ph = fmodf((float)T * 1.4f + q * 0.1f, 1.f), dd = 10 + ph * t->range, yy = TY + sinf(q * 2.3f) * (t->s3 > 0 ? dd : dd * tanf(t->s1 * PI / 180.f) * 0.8f);
-            DrawLineEx((Vector2){x0 + TX + dd - 5, y0 + yy}, (Vector2){x0 + TX + dd, y0 + yy + sinf(ph * 9 + q) * 0.8f}, 1, (Color){238, 247, 255, (unsigned char)(130 * sinf(PI * ph))});
-        }
-    }
-    if (t->type == TT_HOWITZER) {
-        if (pvShell) {
-            float k = pvShT / pvShTT, x = lerpf(TX, pvShX, k), y = lerpf(TY, pvShY, k) - sinf(k * PI) * 14;
-            DrawCircleGradient(x0 + (int)x, y0 + (int)y, 4.f, (Color){255, 170, 70, 120}, (Color){255, 120, 30, 0});
-            R(x0 + (int)x - 1, y0 + (int)y - 1, 3, 3, (Color){200, 200, 210, 255});
-        }
-        if (pvBoomT > 0) {
-            float k = pvBoomT / 0.35f;
-            DrawCircleGradient(x0 + (int)pvBoomX, y0 + (int)pvBoomY, pvBoomR * (1.2f - 0.4f * k), (Color){255, 210, 120, (unsigned char)(220 * k)}, (Color){255, 90, 20, 0});
-        }
-    }
-    EndBlendMode();
-    for (int q = 0; q < 32; q++)
-        if (pvs[q].on) R(x0 + (int)pvs[q].x, y0 + (int)pvs[q].y, 1, 1, (Color){255, 248, 190, 255});
-    Turret ft = *t;
-    ft.x = x0 + TX; ft.y = y0 + TY; ft.ang = 0; ft.flashT = pvFlash;
-    muzzle_flash(&ft, x0 + (int)TX, y0 + (int)TY);
-    if (t->rld > 0) {
-        float k = 1 - clampf(t->rld / t->rldMax, 0, 1);
-        R(x0 + (int)TX - 6, y0 + (int)TY - 12, 12, 2, (Color){20, 20, 24, 255});
-        R(x0 + (int)TX - 6, y0 + (int)TY - 12, (int)(12 * k), 2, UI_GOLD);
-    }
-    EndScissorMode();
-    R(x0, y0, PV_W, 1, UI_EDGE); R(x0, y0 + PV_H - 1, PV_W, 1, UI_EDGE);
+    for (int y = 0; y < PVH; y++)
+        for (int x = 0; x < PVW; x++) pvTc[y * MW + x] = terrain_color(y * MW + x);
+    for (int i = 0; i < S->ndirty; i++) S->dirty[S->dirtyList[i]] = 0;
+    S->ndirty = 0;
+    compose_rect(PVW, PVH, pvTc, pvBuf, PVW);
+    UpdateTexture(pvTex, pvBuf);
+    BeginTextureMode(pvRT);
+    ClearBackground(BLACK);
+    DrawTexture(pvTex, 0, 0, WHITE);
+    draw_world_objects();
+    EndTextureMode();
+    memcpy(pvGame, &G, sizeof G);
+    memcpy(&G, pvHold, sizeof G);
+    S = ms;
+    memcpy(pvAng, angIdx, sizeof angIdx);
+    memcpy(angIdx, pvAngHold, sizeof angIdx);
+    g_sfxMute = mute;
 }
 
 static void stat_cell(int x, int y, const char *lab, const char *val, float pct, int isAbs, float absv) {
@@ -2606,20 +2421,13 @@ static void stat_cell(int x, int y, const char *lab, const char *val, float pct,
 }
 
 static void turret_card_panel(int t, int b, int x, int y, int alignBottom) {
-    if (t != pvType || b != pvBuild) pv_reset(t, b);
-    else {
-        Turret q0;
-        turret_calc(t, b, &q0);
-        pvt.dmg = q0.dmg; pvt.rate = q0.rate; pvt.range = q0.range; pvt.s1 = q0.s1; pvt.s2 = q0.s2; pvt.s3 = q0.s3;
-        pvt.hpMax = q0.hpMax; pvt.magMax = q0.magMax; pvt.rldMax = q0.rldMax;
-        if (pvt.mag > pvt.magMax) pvt.mag = pvt.magMax;
-    }
-    float dt = fminf(GetFrameTime(), 0.05f);
-    pv_step(dt);
+    pvReqT = t; pvReqB = b;
     TStat *s = &ST.t[t], bs;
     tstat_base(t, &bs);
-    Turret *q = &pvt;
-    const int w = PV_W + 8;
+    Turret qq;
+    turret_calc(t, b, &qq);
+    Turret *q = &qq;
+    const int w = PVW * 2 + 8;
     char v[8][16];
     const char *lab[8];
     float pc[8], ab[8];
@@ -2640,13 +2448,17 @@ static void turret_card_panel(int t, int b, int x, int y, int alignBottom) {
     case TT_ARC: ST_ADD("CHAINS", "%.0f", q->s1, 0, 1, s->s1 - bs.s1); ST_ADD("JUMP", "%.1f", q->s2, PCT(s->s2, bs.s2), 0, 0); break;
     case TT_LANCE: ST_ADD("BEAM", "%.0fpx", q->s1, 0, 1, s->s1 - bs.s1); ST_ADD("TWIN", "%.0f%%", q->s2 * 100, 0, 1, (s->s2 - bs.s2) * 100); break;
     case TT_GUST: ST_ADD("CONE", "%.0f", q->s1, PCT(s->s1, bs.s1), 0, 0); break;
-    case TT_HOWITZER: ST_ADD("BLAST", "%.1f", q->s1, PCT(s->s1, bs.s1), 0, 0); ST_ADD("FLIGHT", "-%.0f%%", q->s2 * 100, 0, 1, 0); break;
+    case TT_HOWITZER:
+        ST_ADD("BLAST", "%.1f", q->s1, PCT(s->s1, bs.s1), 0, 0);
+        if (s->incend > 0) ST_ADD("FIRE", "%.0fs", s->incend, 0, 1, s->incend);
+        else ST_ADD("FLIGHT", "-%.0f%%", q->s2 * 100, 0, 1, 0);
+        break;
     case TT_SINGULARITY: ST_ADD("LASTS", "%.1fs", q->s1, PCT(s->s1, bs.s1), 0, 0); ST_ADD("PULL", "%.0f", q->s2, PCT(s->s2, bs.s2), 0, 0); break;
     }
     if (q->magMax > 0 && n < 8) ST_ADD("RELOAD", "%.1fs", q->rldMax, -(float)s->reload * 15.f, 0, 0);
 #undef ST_ADD
 #undef PCT
-    int rows = (n + 1) / 2, h = 18 + rows * 10 + 4 + PV_H + 14 + ((s->buildOwned[1] || s->buildOwned[2]) ? 10 : 0);
+    int rows = (n + 1) / 2, h = 18 + rows * 10 + 4 + PVH * 2 + 14 + ((s->buildOwned[1] || s->buildOwned[2]) ? 10 : 0);
     if (alignBottom) y -= h;
     if (x + w > SW - 2) x = SW - 2 - w;
     if (x < 2) x = 2;
@@ -2657,12 +2469,14 @@ static void turret_card_panel(int t, int b, int x, int y, int alignBottom) {
     TS(hb, x + 5, y + 4, TT_COL[t]);
     if (q->magMax > 0) { snprintf(hb, sizeof hb, "MAG %d", (int)q->magMax); TS(hb, x + w - 5 - TW(hb), y + 4, UI_DIM); }
     for (int i = 0; i < n; i++) stat_cell(x + 5 + (i & 1) * 110, y + 17 + (i / 2) * 10, lab[i], v[i], pc[i], ia[i], ab[i]);
-    int py = y + 18 + rows * 10 + 4;
-    pv_draw(x + 4, py);
+    int py = y + 18 + rows * 10 + 4, live = pvReady && pvCurT == t && pvCurB == b;
+    R(x + 3, py - 1, PVW * 2 + 2, PVH * 2 + 2, UI_EDGE);
+    if (live) DrawTexturePro(pvRT.texture, (Rectangle){0, 0, PVW, -PVH}, (Rectangle){(float)x + 4, (float)py, PVW * 2, PVH * 2}, (Vector2){0, 0}, 0, WHITE);
+    else { R(x + 4, py, PVW * 2, PVH * 2, (Color){24, 34, 30, 255}); TC("...", x + 4 + PVW, py + PVH - 4, UI_DIM); }
     char mb[96];
-    snprintf(mb, sizeof mb, "DPS %s   KILLS %.1f/s   LEAKS %.1f/s", fmtn(pvDps), pvKps, pvLps);
-    TS(mb, x + 5, py + PV_H + 3, pvLps > pvKps ? UI_BAD : UI_TEXT);
-    if (s->buildOwned[1] || s->buildOwned[2]) TS("Press again to switch build", x + 5, py + PV_H + 13, UI_GOLD);
+    snprintf(mb, sizeof mb, "DPS %s   KILLS %.1f/s   LEAKS %.1f/s", fmtn(live ? pvDps : 0), live ? pvKps : 0.f, live ? pvLps : 0.f);
+    TS(mb, x + 5, py + PVH * 2 + 3, live && pvLps > pvKps ? UI_BAD : UI_TEXT);
+    if (s->buildOwned[1] || s->buildOwned[2]) TS("Press again to switch build", x + 5, py + PVH * 2 + 13, UI_GOLD);
 }
 
 static void hud_bottom(void) {
@@ -3375,6 +3189,7 @@ static void frame_draw(float dt) {
     if (scene == SC_TITLE) title_update(dt);
     else if (scene == SC_PLAY) play_update(dt);
     else g_sfxMute = 0;
+    pv_frame(dt);
     BeginTextureMode(screenRT);
     ClearBackground(UI_BG);
     if (scene == SC_TITLE) scene_title(dt);
@@ -3525,6 +3340,13 @@ static void shots_run(void) {
     for (int k = 0; k < 3; k++) { T += 1 / 60.f; frameNo++; game_update(1 / 60.f); }
     paused = 1; frame_draw(0); paused = 0;
     shot("23_geyser_gush");
+    run_sim(G.L.surges[0].dur * 0.5f + 2.5f);
+    T = (300.f + 0.06f) / 0.45f;
+    paused = 1; frame_draw(0); paused = 0;
+    shot("23b_geyser_spit");
+    T = (300.f + 0.14f) / 0.45f;
+    paused = 1; frame_draw(0); paused = 0;
+    shot("23c_geyser_spit2");
     enter_level(0, 0);
     helpOpen = 0;
     ST.field = 1;
@@ -3577,15 +3399,20 @@ static void shots_run(void) {
     helpOpen = 0;
     camZ = 1; cam_clamp();
     mx = card_x(TT_ARC) + 12; my = BAR_Y + 12;
-    pv_reset(TT_ARC, 0);
-    for (int k = 0; k < 150; k++) pv_step(1 / 60.f);
+    for (int k = 0; k < 150; k++) { pvReqT = TT_ARC; pvReqB = 0; T += 1 / 60.f; pv_frame(1 / 60.f); }
+    pvReqT = -1;
     frame_draw(0);
     shot("27_card_preview_arc");
     mx = card_x(TT_HOWITZER) + 12;
-    pv_reset(TT_HOWITZER, 0);
-    for (int k = 0; k < 150; k++) pv_step(1 / 60.f);
+    for (int k = 0; k < 150; k++) { pvReqT = TT_HOWITZER; pvReqB = 0; T += 1 / 60.f; pv_frame(1 / 60.f); }
+    pvReqT = -1;
     frame_draw(0);
     shot("28_card_preview_howitzer");
+    mx = card_x(TT_REPEATER) + 12;
+    for (int k = 0; k < 150; k++) { pvReqT = TT_REPEATER; pvReqB = 0; T += 1 / 60.f; pv_frame(1 / 60.f); }
+    pvReqT = -1;
+    frame_draw(0);
+    shot("28b_card_preview_repeater");
     scene = SC_TREE;
     for (int i = 0; i < NNODES; i++)
         if (!strcmp(NODES[i].key, "lan_dmg")) {
@@ -3594,12 +3421,33 @@ static void shots_run(void) {
             node_screen(i, &sx, &sy);
             mx = sx; my = sy;
         }
-    pv_reset(TT_LANCE, 0);
-    for (int k = 0; k < 100; k++) pv_step(1 / 60.f);
+    for (int k = 0; k < 120; k++) { pvReqT = TT_LANCE; pvReqB = 0; T += 1 / 60.f; pv_frame(1 / 60.f); }
+    pvReqT = -1;
     frame_draw(0);
     shot("29_tree_preview");
     scene = SC_PLAY;
     mx = -100; my = -100;
+    enter_level(0, 0);
+    helpOpen = 0;
+    G.L.started = 1;
+    run_sim(G.L.surges[0].t0 + 9.f);
+    {
+        float bx = 262, by = 112;
+        int hid = place_near(TT_HOWITZER, 262, 82, 0);
+        if (G.nsh < MAXSHELL) {
+            Shell *sh = &G.sh[G.nsh++];
+            sh->sx = bx - 30; sh->sy = by - 30; sh->tx = bx; sh->ty = by; sh->T = 0.6f; sh->t = 0.599f; sh->dmg = 200; sh->rad = ST.t[TT_HOWITZER].s1; sh->src = hid >= 0 ? hid : 0; sh->cluster = 0;
+        }
+        camZ = 3; camX = bx; camY = by; cam_clamp();
+        const char *nm[3] = {"30_boom_a", "30_boom_b", "30_boom_c"};
+        int st[3] = {3, 9, 40};
+        for (int q = 0; q < 3; q++) {
+            int n = q ? st[q] - st[q - 1] : st[0];
+            for (int k = 0; k < n; k++) { T += 1 / 60.f; frameNo++; game_update(1 / 60.f); }
+            paused = 1; frame_draw(0); paused = 0;
+            shot(nm[q]);
+        }
+    }
 }
 
 

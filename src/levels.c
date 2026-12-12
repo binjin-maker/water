@@ -595,6 +595,35 @@ static void lv_gate(LevelRun *L) {
     g_beach(MAT_SAND, 2);
 }
 
+void level_generate_preview(LevelRun *L) {
+    memset(L, 0, sizeof *L);
+    L->hpMult = 1; L->dropMult = 1; L->turretHPMult = 1;
+    gseed = 4321;
+    rng_seed(9191u);
+    S->theme = THEME_MEADOW;
+    S->erosionMult = 0.f;
+    S->speedMult = 1.f;
+    S->meltHP = 0;
+    g_fill(MAT_GRASS);
+    PP p[] = {{-14, 31, 13}, {28, 32, 14}, {62, 30, 14}, {104, 31, 13}};
+    g_path(p, 4, 1.2f);
+    add_src(L, 3, 31, 6, 1, 0);
+    add_camp(L, PVW - 7, 31, 6);
+    for (int y = 0; y < MH; y++)
+        for (int x = 0; x < MW; x++)
+            if (x >= PVW || y >= PVH) { int q = y * MW + x; S->mat[q] = MAT_ROCK; S->land[q] = 1; }
+    g_beach(MAT_SAND, 1);
+    g_finish(L);
+    rng_seed(5150u);
+    g_decorate(S->theme, 2200);
+    Surge *s = &L->surges[0];
+    s->dur = 1e5f; s->t0 = -s->dur * 0.5f; s->drops = (int)(55.f * 2.f * s->dur / PI); s->hp = 60.f; s->type = PT_WATER; s->srcMask = 0;
+    L->nsurges = 1;
+    L->campHPMax = L->campHP = 1e9f;
+    L->endT = s->t0 + s->dur;
+    L->totalDrops = 1; L->totalHP = 1;
+}
+
 void level_generate(int level, int mode, LevelRun *L) {
     memset(L, 0, sizeof *L);
     L->level = level;

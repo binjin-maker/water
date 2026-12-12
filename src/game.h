@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #define GAME_NAME "FLOODLINE"
-#define GAME_VERSION "1.0.5"
+#define GAME_VERSION "1.0.6"
 #define REPO_RAW "https://raw.githubusercontent.com/binjin-maker/water/main/"
 #define EXE_ASSET "FloodlineTD.ex_"
 
@@ -130,6 +130,7 @@ typedef struct {
     int buildOwned[3]; int buildUp[3];
     float mastery;
     int reload;
+    float incend;
 } TStat;
 typedef struct { int unlocked; float power, cd, radius; int charges; } AStat;
 typedef struct {
@@ -172,13 +173,15 @@ typedef struct { float sx, sy, tx, ty, t, T, dmg, rad; int src, cluster; } Shell
 typedef struct { float x0, y0, x1, y1, life, lifeMax; uint32_t col; int kind, seed; } Line;
 typedef struct { float x, y, vx, vy, life, lifeMax, ph; uint32_t col; int kind; } Fx;
 typedef struct { float x, y, r, life, lifeMax; int kind; } Ring;
+typedef struct { float x, y, r, life, lifeMax, acc; } FireZone;
+#define MAXFZ 48
 typedef struct { float x, y, t, T, r, dmg; int kind; } Strike;
 
 #define MAXPEL 512
 #define MAXSHELL 128
 #define MAXLINE 512
 #define MAXFX 6000
-#define MAXRING 128
+#define MAXRING 256
 #define MAXSTRIKE 16
 
 typedef struct {
@@ -193,6 +196,7 @@ typedef struct {
     Shell sh[MAXSHELL]; int nsh;
     Line ln[MAXLINE]; int nln;
     Fx fx[MAXFX]; int nfx;
+    FireZone fz[MAXFZ]; int nfz;
     Ring rg[MAXRING]; int nrg;
     Strike st[MAXSTRIKE]; int nst;
     double runKilled, runAbsorbed, fieldSpent;
@@ -254,6 +258,12 @@ void turret_set_flv(int i, int flv);
 void turret_calc(int type, int build, Turret *t);
 void tstat_base(int t, TStat *o);
 int node_ttype(int i);
+Sim *sim_new(void);
+#define PVW 108
+#define PVH 46
+void level_generate_preview(LevelRun *L);
+void preview_begin(void);
+void preview_turret(int type, int build, int x, int y, float aim, float tx, float ty);
 int node_build(int i);
 extern const uint32_t TIER_RGBA[6];
 double field_avail(void);

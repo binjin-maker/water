@@ -898,12 +898,53 @@ static void foot_check(int ti) {
     if (land < tot * 0.62f || rl < rt * 0.22f) turret_start_fall(ti, 0);
 }
 
+void firezone_add(float x, float y, float r, float life) {
+    int id = G.nfz;
+    if (id >= MAXFZ) {
+        id = 0;
+        for (int i = 1; i < MAXFZ; i++) if (G.fz[i].life < G.fz[id].life) id = i;
+    } else G.nfz++;
+    G.fz[id] = (FireZone){x, y, r, life, life, 0};
+}
+
+static void firezones_update(float dt) {
+    for (int z = 0; z < G.nfz; z++) {
+        FireZone *f = &G.fz[z];
+        f->life -= dt;
+        if (f->life <= 0) { G.fz[z--] = G.fz[--G.nfz]; continue; }
+        int R = (int)ceilf(f->r);
+        for (int yy = (int)f->y - R; yy <= (int)f->y + R; yy++)
+            for (int xx = (int)f->x - R; xx <= (int)f->x + R; xx++) {
+                if (xx < 0 || yy < 0 || xx >= MW || yy >= MH || sq(xx - f->x) + sq(yy - f->y) > f->r * f->r) continue;
+                for (int i = S->head[yy * MW + xx]; i >= 0; i = S->nxt[i])
+                    if (S->alive[i] && S->burn[i] < 0.6f) S->burn[i] = 0.9f;
+            }
+        float k = f->life / f->lifeMax;
+        f->acc += dt * f->r * 5.f * (0.4f + 0.6f * k);
+        while (f->acc >= 1.f && G.nfx < MAXFX - 200) {
+            f->acc -= 1.f;
+            float a = frand() * 2 * PI, d = sqrtf(frand()) * f->r;
+            fx_add(f->x + cosf(a) * d, f->y + sinf(a) * d, frands() * 4, -12 - frand() * 14, 0.3f + frand() * 0.3f, RGBA(255, 190, 70, 255), 3);
+            if (frand() < 0.12f) fx_add(f->x + cosf(a) * d, f->y + sinf(a) * d, frands() * 3, -6 - frand() * 6, 0.9f + frand() * 0.6f, RGBA(60, 54, 56, 140), 9);
+        }
+    }
+}
+
 static void explode(float x, float y, float r, float dmg, int src, int big) {
     heat_set(HT_BLAST, 1.f);
     int k = dmg_disk(x, y, r, dmg, src, 1.f, 50.f, big ? 30 : 12);
     (void)k;
-    ring_add(x, y, r * 0.8f, 0.45f, 4);
+    ring_add(x, y, r * 1.5f, 0.1f, 6);
+    ring_add(x, y, r * 1.05f, 0.5f, 4);
     ring_add(x, y, r, 0.35f, 0);
+    ring_add(x, y, r, 0.28f, 7);
+    for (int i = 0; i < (big ? 14 : 8); i++) {
+        float a = frand() * 2 * PI, sp = 40 + frand() * 70;
+        int land = (int)x >= 0 && (int)y >= 0 && (int)x < MW && (int)y < MH && S->head[(int)y * MW + (int)x] < 0;
+        fx_add(x + cosf(a) * r * 0.3f, y + sinf(a) * r * 0.3f, cosf(a) * sp, sinf(a) * sp - 40, 0.45f + frand() * 0.3f, land ? RGBA(110, 84, 56, 255) : RGBA(170, 214, 250, 255), 13);
+    }
+    G.shake = fminf(G.shake + (big ? 0.25f : 0.12f), 0.6f);
+    if (src >= 0 && src < MAXTUR && G.tur[src].type == TT_HOWITZER && ST.t[TT_HOWITZER].incend > 0) firezone_add(x, y, r * 0.85f, ST.t[TT_HOWITZER].incend);
     for (int i = 0; i < (big ? 40 : 18); i++) {
         float a = frand() * 2 * PI, sp = 20 + frand() * (big ? 90 : 60);
         fx_add(x, y, cosf(a) * sp, sinf(a) * sp, 0.3f + frand() * 0.35f, RGBA(255, 170, 60, 255), 3);
@@ -1135,6 +1176,7 @@ static void update_fx(float dt) {
         }
         case 11: f->vx *= 0.985f; f->vy *= 0.985f; break;
         case 12: f->vx *= 0.96f; f->vy = f->vy * 0.96f + 14 * dt; break;
+        case 13: f->vx *= 0.97f; f->vy += 160 * dt; break;
         default: break;
         }
     }
@@ -1200,10 +1242,37 @@ void combat_update(float dt) {
     }
     update_projectiles(dt);
     ability_tick(dt);
+    firezones_update(dt);
     update_fx(dt);
     if (G.shake > 0) G.shake = fmaxf(0, G.shake - dt * 12);
     if (G.flash > 0) G.flash -= dt;
     if (G.campHitT > 0) G.campHitT -= dt;
+}
+
+void preview_begin(void) {
+    S->dealt = 0;
+    memset(S->mud, 0, sizeof S->mud);
+    memset(S->reinf, 0, sizeof S->reinf);
+    sim_clear_particles();
+    for (int i = 0; i < MAXTUR; i++) G.tur[i].alive = 0;
+    for (int i = 0; i < MAXWALLS; i++) G.walls[i].alive = 0;
+    G.ntur = G.nwalls = 0;
+    level_generate_preview(&G.L);
+    G.npel = G.nsh = G.nln = G.nfx = G.nrg = G.nst = G.nfz = 0;
+    G.backwashT = 0; G.secondWindUsed = 1;
+    G.shake = G.flash = G.campHitT = 0;
+    G.L.started = 1;
+}
+
+void preview_turret(int type, int build, int x, int y, float aim, float tx, float ty) {
+    for (int i = 0; i < MAXTUR; i++)
+        if (G.tur[i].alive) turret_remove(i, 0);
+    G.npel = G.nsh = G.nln = G.nrg = G.nst = G.nfz = 0;
+    int id = turret_place(type, build, x, y, aim);
+    if (id < 0) return;
+    Turret *t = &G.tur[id];
+    t->warm = 0; t->ang = aim;
+    if (type == TT_SINGULARITY) { t->tx = tx; t->ty = ty; }
 }
 
 void game_start_level(int level, int mode) {
@@ -1221,7 +1290,7 @@ void game_start_level(int level, int mode) {
     memset(G.lost, 0, sizeof G.lost);
     G.wallsUsed = 0;
     G.woodUsed = 0;
-    G.npel = G.nsh = G.nln = G.nfx = G.nrg = G.nst = 0;
+    G.npel = G.nsh = G.nln = G.nfx = G.nrg = G.nst = G.nfz = 0;
     G.backwashT = 0;
     G.secondWindUsed = 0;
     G.runKilled = G.runAbsorbed = 0;

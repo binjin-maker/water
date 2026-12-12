@@ -50,6 +50,24 @@ static uint8_t *tmpb[3];
 static int *cellCount;
 static int stepNo;
 
+Sim *sim_new(void) {
+    Sim *s = calloc(1, sizeof(Sim));
+    s->px = malloc(sizeof(float) * MAXP);
+    s->py = malloc(sizeof(float) * MAXP);
+    s->vx = malloc(sizeof(float) * MAXP);
+    s->vy = malloc(sizeof(float) * MAXP);
+    s->hp = malloc(sizeof(float) * MAXP);
+    s->burn = malloc(sizeof(float) * MAXP);
+    s->heat = malloc(sizeof(float) * MAXP);
+    s->pt = malloc(MAXP);
+    s->alive = malloc(MAXP);
+    s->htype = malloc(MAXP);
+    s->nxt = malloc(sizeof(int) * MAXP);
+    s->erosionMult = 1.f;
+    s->speedMult = 1.f;
+    return s;
+}
+
 void sim_alloc(void) {
     S = calloc(1, sizeof(Sim));
     S->px = malloc(sizeof(float) * MAXP);
