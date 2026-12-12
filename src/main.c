@@ -4,7 +4,7 @@
 #include "sprites.h"
 
 void sfx_init(void);
-void audio_frame(float wet);
+void audio_frame(float wet, float fan);
 void upd_boot(void);
 void music_init(void);
 void music_level(int pair);
@@ -1149,8 +1149,11 @@ static void draw_geysers(void) {
             else if (lt < 0 && lt > -3.5f) warn = fmaxf(warn, 1.f + lt / 3.5f);
             if (!have && lt < 0) { lava = s->type == PT_LAVA; have = 1; }
         }
-        float tt = (float)T + k * 3.7f;
-        float rate = !L->started ? 0.f : gush > 0.05f ? 1.1f + 1.2f * gush : warn > 0 ? 2.4f : 0.5f;
+        uint32_t gh = hsh(k + 3, L->level + 11, 77);
+        float pSize = 0.8f + (gh & 255) / 255.f * 0.45f, pRate = 0.7f + (gh >> 8 & 255) / 255.f * 0.7f, pSpd = 0.75f + (gh >> 16 & 255) / 255.f * 0.6f;
+        float tt = (float)T * pSpd + k * 3.7f + (gh >> 24 & 255) * 0.13f;
+        if (gush > 0.05f) gush = fminf(1.f, gush * (0.86f + 0.14f * sinf(tt * (0.8f + 0.6f * pRate) + k)));
+        float rate = (!L->started ? 0.f : gush > 0.05f ? 1.1f + 1.2f * gush : warn > 0 ? 2.4f : 0.5f) * pRate;
         float amp = !L->started ? 0.f : gush > 0.05f ? 0.7f + 0.7f * gush : warn > 0 ? 0.6f + 0.5f * warn : 0.6f;
         float since = 9.f, burst = 0;
         int sn = 0;
@@ -1201,9 +1204,9 @@ static void draw_geysers(void) {
             uint32_t h = hsh((int)floorf(tt * (5.f + 10.f * warn + 8.f * gush) + j * 0.25f), j, k);
             R((int)vx - 3 + (int)(h % 7u) + shake, (int)vy - 2 + (int)((h >> 4) % 4u), 1, 1, CA(wt, 0.8f));
         }
-        float H = 1.5f + 15.f * gush + 5.f * warn * (0.6f + 0.4f * sinf(tt * 31.f)) + burst * 11.f + (L->started ? 0.f : 1.5f + sinf(tt * 2.f));
+        float H = (1.5f + 15.f * gush + 5.f * warn * (0.6f + 0.4f * sinf(tt * 31.f)) + burst * 11.f + (L->started ? 0.f : 1.5f + sinf(tt * (1.4f + pRate)))) * pSize;
         H = fminf(H, vy - 2.f);
-        float W = 1.2f + 1.8f * gush + 0.6f * warn + 0.9f * burst;
+        float W = (1.2f + 1.8f * gush + 0.6f * warn + 0.9f * burst) * (0.85f + 0.3f * (pSize - 0.8f) / 0.45f);
         if (gush > 0.05f || burst > 0.2f) DrawEllipse((int)vx + shake, (int)vy, 2.5f + 2.f * gush + burst, 1.4f + gush + burst * 0.5f, CA(wt, 0.55f));
         for (int yy = 0; yy < (int)H; yy++) {
             float q = (float)yy / fmaxf(H, 1.f), hw = W * (1.f - 0.25f * q) * (0.8f + 0.2f * sinf(yy * 1.3f + tt * 20.f));
@@ -1222,8 +1225,8 @@ static void draw_geysers(void) {
                 R((int)vx + sx + shake, (int)(vy - 1 - H) - (int)((h >> 3) % 3u) + abs(sx) / 2, 1, 1, CA(wt, 0.9f));
             }
         }
-        int nd = 5 + (int)(18 * gush + 6 * warn);
-        float v0 = 7.f + 28.f * gush + 8.f * warn, top = vy - 1 - H * 0.85f;
+        int nd = 5 + (int)((18 * gush + 6 * warn) * pSize);
+        float v0 = (7.f + 28.f * gush + 8.f * warn) * (0.85f + 0.3f * pSize), top = vy - 1 - H * 0.85f;
         for (int j = 0; j < nd; j++) {
             uint32_t h = hsh(j, k, 99);
             float ph = fmodf(tt * 1.1f + (h & 255) / 255.f, 1.f), age = ph * 1.1f;
@@ -3618,7 +3621,16 @@ int main(int argc, char **argv) {
         if (IsKeyPressed(KEY_F11)) { SV.fullscreen = !SV.fullscreen; apply_fullscreen(); }
         float wet = (scene == SC_PLAY || scene == SC_TITLE) ? clampf(S->np / 30000.f, 0, 1) * (scene == SC_TITLE ? 0.5f : 1.f) : 0;
         if (scene == SC_PLAY && (paused || pauseMenu || G.L.finished)) wet *= 0.4f;
-        audio_frame(wet);
+        float fan = 0;
+        if (scene == SC_PLAY && G.L.started && !G.L.finished && !paused && !pauseMenu) {
+            float fl = 0;
+            for (int i = 0; i < G.ntur; i++) {
+                Turret *t = &G.tur[i];
+                if (t->alive && t->type == TT_GUST && t->fall <= 0 && t->warm <= 0) fl += t->firing ? 1.f : 0.55f;
+            }
+            fan = fl > 0 ? fminf(1.f, 0.45f + 0.18f * fl) : 0;
+        }
+        audio_frame(wet, fan);
         {
             int mm = scene == SC_PLAY ? (G.L.finished ? 2 : 1) : 0;
             float inten = 0;

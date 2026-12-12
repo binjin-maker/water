@@ -795,7 +795,7 @@ static void t_gust(Turret *t, int ti, float dt) {
             fx_add(q[0] + frands() * 2, q[1] + frands() * 2, q[2] * sp + frands() * 6, q[3] * sp + frands() * 6 - 5, 0.35f + frand() * 0.3f, RGBA(214, 238, 255, 210), 12);
         }
     }
-    if (any && t->sfxT <= 0) { sfx_play(SFX_GUST); t->sfxT = 1.6f; }
+    t->firing = any;
 }
 
 static void t_howitzer(Turret *t, int ti, float dt) {
