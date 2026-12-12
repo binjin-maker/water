@@ -54,4 +54,4 @@ Saves live in `%APPDATA%\Floodline\save.txt`. Settings has a WIPE SAVE DATA butt
 
 ## Music
 
-Music by [Komiku](https://freemusicarchive.org/music/Komiku/), released under CC0 1.0: tracks from *Helice Awesome Dance Adventure !!* (menu; the chill/fight versions of Road 1, Road 3, Road 4 and Cliff Road, which crossfade as the flood surges; The Test, To fight a spell by dancing, Pop City and Dance with two or more, which play muffled between surges and open up when one hits) and the win/lose jingles from *Incredible Kart Game*.
+Music by [Komiku](https://freemusicarchive.org/music/Komiku/), released under CC0 1.0: tracks from *Helice Awesome Dance Adventure !!* (menu; the chill/fight versions of Road 1, Road 3, Road 4 and Cliff Road, which crossfade as the flood surges) and the win/lose jingles from *Incredible Kart Game*. Four more Komiku tracks sit unused in `res/music` for later.

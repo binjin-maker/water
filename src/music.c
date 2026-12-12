@@ -20,20 +20,14 @@ INCBIN(mu_r4c, "res/music/r4c.ogg")
 INCBIN(mu_r4f, "res/music/r4f.ogg")
 INCBIN(mu_clc, "res/music/clc.ogg")
 INCBIN(mu_clf, "res/music/clf.ogg")
-INCBIN(mu_test, "res/music/test.ogg")
-INCBIN(mu_spell, "res/music/spell.ogg")
-INCBIN(mu_pop, "res/music/pop.ogg")
-INCBIN(mu_dance, "res/music/dance.ogg")
 INCBIN(mu_win, "res/music/win.ogg")
 INCBIN(mu_lose, "res/music/lose.ogg")
 
-enum { M_MENU, M_PAIR, M_SINGLE = M_PAIR + 8, M_WIN = M_SINGLE + 4, M_LOSE, M_COUNT };
-enum { NPAIR = 4, NSONG = 8 };
-static const unsigned char *const MDATA[M_COUNT] = {mu_menu, mu_r1c, mu_r1f, mu_r3c, mu_r3f, mu_r4c, mu_r4f, mu_clc, mu_clf,
-                                                    mu_test, mu_spell, mu_pop, mu_dance, mu_win, mu_lose};
-static const unsigned char *const MEND[M_COUNT] = {mu_menu_end, mu_r1c_end, mu_r1f_end, mu_r3c_end, mu_r3f_end, mu_r4c_end, mu_r4f_end, mu_clc_end, mu_clf_end,
-                                                   mu_test_end, mu_spell_end, mu_pop_end, mu_dance_end, mu_win_end, mu_lose_end};
-static const int LEVEL_SONG[18] = {0, 1, 2, 3, 6, 7, 4, 5, 1, 2, 0, 3, 4, 6, 2, 7, 3, 5};
+enum { M_MENU, M_PAIR, M_SINGLE = M_PAIR + 8, M_WIN = M_SINGLE, M_LOSE, M_COUNT };
+enum { NPAIR = 4, NSONG = 4 };
+static const unsigned char *const MDATA[M_COUNT] = {mu_menu, mu_r1c, mu_r1f, mu_r3c, mu_r3f, mu_r4c, mu_r4f, mu_clc, mu_clf, mu_win, mu_lose};
+static const unsigned char *const MEND[M_COUNT] = {mu_menu_end, mu_r1c_end, mu_r1f_end, mu_r3c_end, mu_r3f_end, mu_r4c_end, mu_r4f_end, mu_clc_end, mu_clf_end, mu_win_end, mu_lose_end};
+static const int LEVEL_SONG[18] = {0, 1, 2, 3, 1, 3, 0, 2, 1, 2, 0, 3, 2, 3, 1, 0, 3, 2};
 
 static Music mus[M_COUNT];
 static int ok[M_COUNT], live[M_COUNT], musOK;
