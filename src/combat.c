@@ -495,32 +495,56 @@ static void t_cryo(Turret *t, int ti, float dt) {
     for (int b = 0; b <= Ri; b++) cnt[b + 1] += cnt[b];
     for (int k = 0; k < nc; k++) ord[cnt[cb[k]]++] = cand[k];
     const float hpPix = 3.f;
-    int nIce = 0;
-    for (int i = 0; i < G.nwalls; i++) nIce += G.walls[i].alive && G.walls[i].user == 7 && G.walls[i].own == ti;
+    int icePix = 0;
+    for (int i = 0; i < G.nwalls; i++)
+        if (G.walls[i].alive && G.walls[i].user == 7 && G.walls[i].own == ti) icePix += G.walls[i].n;
     for (int k = 0; k < nc && t->frost > 0; k++) {
-        int p = ord[k], froze = 0, left = 0;
+        int p = ord[k], froze = 0, left = 0, lava = 0;
         double h0 = 0;
         for (int i = S->head[p]; i >= 0; i = S->nxt[i]) {
             if (!S->alive[i]) continue;
             if (t->frost <= 0) { left = 1; break; }
             float h = S->hp[i];
+            if (S->pt[i] == PT_LAVA) {
+                float d = fminf(h + 1.f, t->frost);
+                t->frost -= d;
+                dmg_particle(i, d, ti);
+                lava = 1;
+                continue;
+            }
             if (h <= t->frost) { t->frost -= h; h0 += h; froze++; dmg_particle(i, h + 1.f, ti); }
             else { dmg_particle(i, t->frost, ti); t->frost = 0; left = 1; }
         }
-        if (!froze || left || !ice_ok(p)) continue;
+        if (lava && (xr() & 7) == 0) fx_add((float)(p % MW) + 0.5f, (float)(p / MW) + 0.5f, frands() * 6, -4 - frand() * 6, 0.6f + frand() * 0.4f, RGBA(230, 236, 242, 255), 16);
+        if (!froze || left || lava || !ice_ok(p) || icePix >= 700) continue;
         Wall *w = t->iceW >= 0 ? &G.walls[t->iceW] : NULL;
-        if (!w || !w->alive || w->type != SO_ICE || w->user != 7 || w->own != ti || w->n >= WALLPIX || t->iceT > 0.7f) {
-            if (nIce >= 3) continue;
-            nIce++;
+        if (!w || !w->alive || w->type != SO_ICE || w->user != 7 || w->own != ti || w->n >= WALLPIX - 4 || t->iceT > 0.7f) {
             t->iceW = ice_new(ti, t->s2);
             t->iceT = 0;
             if (t->iceW < 0) continue;
             w = &G.walls[t->iceW];
         }
         ice_add(t->iceW, p, hpPix);
+        icePix++;
+        static const int NX[4] = {1, -1, 0, 0}, NY[4] = {0, 0, 1, -1};
+        for (int d = 0; d < 4 && w->n < WALLPIX; d++) {
+            int qx = p % MW + NX[d], qy = p / MW + NY[d], q = qy * MW + qx, busy = 0;
+            if (qx < 1 || qy < 1 || qx >= MW - 1 || qy >= MH - 1 || !ice_ok(q)) continue;
+            for (int j = S->head[q]; j >= 0 && !busy; j = S->nxt[j]) busy = S->alive[j];
+            if (busy) continue;
+            ice_add(t->iceW, q, hpPix);
+            icePix++;
+        }
         w->frzHp = (w->frzHp * w->frz + (float)h0) / (float)(w->frz + froze);
         w->frz += froze;
     }
+    const float damp = 1.f - 3.f * dt;
+    for (int k = 0; k < nc; k++)
+        for (int i = S->head[ord[k]]; i >= 0; i = S->nxt[i]) {
+            if (!S->alive[i] || S->pt[i] == PT_LAVA) continue;
+            S->vx[i] *= damp; S->vy[i] *= damp;
+            if (S->heat[i] < 0.32f) { S->heat[i] = 0.32f; S->htype[i] = HT_CHILL; }
+        }
     for (int k = 0; k < 8; k++) {
         float a = t->ang + frands() * half * 0.9f, sp = R * (2.2f + frand() * 1.3f), o = frand() * 2;
         fx_add(ox + ca * o, oy + sa * o, cosf(a) * sp, sinf(a) * sp, 0.35f + frand() * 0.3f, (k & 1) ? RGBA(236, 250, 255, 255) : RGBA(150, 214, 255, 255), 18);

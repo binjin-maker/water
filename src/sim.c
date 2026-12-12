@@ -502,19 +502,37 @@ static void field_erosion(float dt) {
     }
 }
 
+static int grow_ok(int x, int y, int empty) {
+    if (x < 1 || y < 1 || x >= MW - 1 || y >= MH - 1) return 0;
+    int p = y * MW + x;
+    if (S->land[p] || S->solid[p]) return 0;
+    for (int k = 0; k < S->ncamp; k++)
+        if (sq(x - S->cx[k]) + sq(y - S->cy[k]) < sq(S->cr[k] + 5)) return 0;
+    for (int k = 0; k < S->nsx; k++)
+        if (sq(x - S->sx[k]) + sq(y - S->sy[k]) < 16 * 16) return 0;
+    if (empty)
+        for (int j = S->head[p]; j >= 0; j = S->nxt[j])
+            if (S->alive[j] && S->seed[j] == 0) return 0;
+    return 1;
+}
+
+static void grow_px(int x, int y) {
+    int p = y * MW + x;
+    S->land[p] = 1; S->mat[p] = MAT_GRASS; S->deco[p] = 0; S->reinf[p] = 0;
+    S->h[p] = S->fl[p] + 12.f;
+    S->dur[p] = 30.f * ST.landDur;
+    terrain_dirty(p);
+    sim_cell_update(x >> 1, y >> 1);
+}
+
 void sim_grow(int i) {
     if (!S->alive[i] || S->seed[i] >= 0) return;
-    int x = (int)S->px[i], y = (int)S->py[i], p = y * MW + x, ok = !S->land[p] && !S->solid[p];
-    for (int k = 0; k < S->ncamp && ok; k++)
-        if (sq(x - S->cx[k]) + sq(y - S->cy[k]) < sq(S->cr[k] + 5)) ok = 0;
-    for (int k = 0; k < S->nsx && ok; k++)
-        if (sq(x - S->sx[k]) + sq(y - S->sy[k]) < 16 * 16) ok = 0;
-    if (ok) {
-        S->land[p] = 1; S->mat[p] = MAT_GRASS; S->deco[p] = 0; S->reinf[p] = 0;
-        S->h[p] = S->fl[p] + 12.f;
-        S->dur[p] = 50.f * ST.landDur;
-        terrain_dirty(p);
-        sim_cell_update(x >> 1, y >> 1);
+    static const int DX[4] = {1, -1, 0, 0}, DY[4] = {0, 0, 1, -1};
+    int x = (int)S->px[i], y = (int)S->py[i];
+    if (grow_ok(x, y, 0)) grow_px(x, y);
+    for (int k = 0, a = i & 3; k < 2; k++) {
+        int d = (a + k * 2 + (i >> 2 & 1)) & 3;
+        if (grow_ok(x + DX[d], y + DY[d], 1)) grow_px(x + DX[d], y + DY[d]);
     }
     if (S->hp[i] > 0) S->dealt += S->hp[i];
     S->alive[i] = 0;

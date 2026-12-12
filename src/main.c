@@ -369,6 +369,10 @@ static void heat_col(int type, float k, uint32_t hh, float *r, float *g, float *
         if (k > 0.7f && (hh & 7) < 2) { *r = 255; *g = 150; *b = 140; }
         else { *r = 150 + 90 * k; *g = 24 + 20 * k; *b = 28 + 14 * k; }
         break;
+    case HT_CHILL:
+        if ((hh & 15) < 2) { *r = 236; *g = 250; *b = 255; }
+        else { *r = 168 + 40 * k; *g = 214 + 20 * k; *b = 248; }
+        break;
     case HT_SEED:
         if ((hh & 15) < 2) { *r = 196; *g = 238; *b = 122; }
         else if ((hh & 7) < 3) { *r = 98; *g = 176; *b = 72; }
@@ -2389,6 +2393,29 @@ static int pvReqT = -1, pvReqB, pvCurT = -1, pvCurB = -1, pvReady, pvAng[MAXTUR]
 static float pvDps, pvKps, pvLps, pvSig;
 static double pvD0, pvK0, pvA0;
 
+static uint8_t pvSnapB[5][PVW * PVH];
+static int16_t pvSnapO[PVW * PVH];
+static float pvSnapF[3][PVW * PVH];
+
+static void pv_terrain(int save) {
+    for (int y = 0; y < PVH; y++)
+        for (int x = 0; x < PVW; x++) {
+            int p = y * MW + x, k = y * PVW + x;
+            uint8_t *b[5] = {&S->mat[p], &S->land[p], &S->solid[p], &S->deco[p], &S->reinf[p]};
+            float *f[3] = {&S->h[p], &S->fl[p], &S->dur[p]};
+            for (int j = 0; j < 5; j++) { if (save) pvSnapB[j][k] = *b[j]; else *b[j] = pvSnapB[j][k]; }
+            for (int j = 0; j < 3; j++) { if (save) pvSnapF[j][k] = *f[j]; else *f[j] = pvSnapF[j][k]; }
+            if (save) pvSnapO[k] = S->obj[p]; else S->obj[p] = pvSnapO[k];
+        }
+    if (save) return;
+    for (int cy = 0; cy < (PVH + 1) / 2; cy++)
+        for (int cx = 0; cx < (PVW + 1) / 2; cx++) sim_cell_update(cx, cy);
+    for (int i = 0; i < MAXWALLS; i++) G.walls[i].alive = 0;
+    G.nwalls = 0;
+    G.nfx = 0;
+    for (int i = 0; i < S->np; i++) { S->seed[i] = 0; S->heat[i] = 0; }
+}
+
 static void pv_frame(float dt) {
     int t = pvReqT, b = pvReqB;
     pvReqT = -1;
@@ -2415,6 +2442,7 @@ static void pv_frame(float dt) {
     g_sfxMute = 1;
     if (!pvReady) {
         preview_begin();
+        pv_terrain(1);
         for (int i = 0; i < 160; i++) game_update(1 / 60.f);
         pvReady = 1; pvCurT = -1;
     }
@@ -2426,6 +2454,7 @@ static void pv_frame(float dt) {
         float aim = atan2f(RY - PY, 30 - PX);
         if (t == TT_LANCE) aim = atan2f(RY - PY, 8 - PX);
         if (t == TT_GUST) aim = atan2f(RY - PY, 18 - PX);
+        if (pvCurT >= 0) pv_terrain(0);
         preview_turret(t, b, (int)PX, (int)PY, aim, PX + 4, RY);
         pvCurT = t; pvCurB = b; pvSig = sig;
         pvDps = pvKps = pvLps = 0;
@@ -3528,15 +3557,16 @@ static void shots_run(void) {
             shot(nm[q]);
         }
     }
-    for (int v = 0; v < 2; v++) {
-        enter_level(0, 0);
+    for (int v = 0; v < 3; v++) {
+        enter_level(v == 2 ? 7 : 0, 0);
         helpOpen = 0;
         rng_seed(77 + v);
-        int ty[2][3] = {{TT_SEED, TT_SEED, TT_SEED}, {TT_CRYO, TT_CRYO, TT_CRYO}};
+        int ty[3][3] = {{TT_SEED, TT_SEED, TT_SEED}, {TT_CRYO, TT_CRYO, TT_CRYO}, {TT_CRYO, TT_CRYO, TT_CRYO}};
         auto_place(ty[v], 3);
         G.L.started = 1;
         run_sim(G.L.surges[0].t0 + (v ? 32.f : 30.f));
         int f = -1, want = v ? TT_CRYO : TT_SEED;
+        if (v == 2) run_sim(G.L.surges[0].t0 + 20.f);
         for (int guard = 0; guard < 900 && f < 0; guard++) {
             for (int i = 0; i < G.ntur; i++)
                 if (G.tur[i].alive && G.tur[i].type == want && (v ? G.tur[i].firing : G.tur[i].flashT > 0.07f)) { f = i; break; }
@@ -3546,7 +3576,7 @@ static void shots_run(void) {
         if (f >= 0 && v) for (int k = 0; k < 14 && G.tur[f].firing; k++) { T += 1 / 60.f; frameNo++; game_update(1 / 60.f); }
         if (f >= 0) { camZ = 3; camX = G.tur[f].x + cosf(G.tur[f].ang) * 22; camY = G.tur[f].y + sinf(G.tur[f].ang) * 22; cam_clamp(); }
         paused = 1; frame_draw(0); paused = 0;
-        shot(v ? "36_cryo_frost" : "35_seeder");
+        shot(v == 2 ? "43_cryo_lava" : v ? "36_cryo_frost" : "35_seeder");
 
         long sd = 0, gr = 0;
         for (int i = 0; i < S->np; i++) sd += S->seed[i] != 0;
