@@ -1067,6 +1067,7 @@ void game_start_level(int level, int mode) {
     memset(G.used, 0, sizeof G.used);
     memset(G.lost, 0, sizeof G.lost);
     G.wallsUsed = 0;
+    G.woodUsed = 0;
     G.npel = G.nsh = G.nln = G.nfx = G.nrg = G.nst = 0;
     G.backwashT = 0;
     G.secondWindUsed = 0;

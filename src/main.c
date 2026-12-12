@@ -23,7 +23,7 @@ const char *upd_local_version(void) { return GAME_VERSION; }
 
 enum { U_IDLE, U_CHECKING, U_UPTODATE, U_DOWNLOADING, U_READY, U_FAILED, U_OFFLINE };
 enum { SC_TITLE, SC_LEVELS, SC_TREE, SC_PLAY };
-enum { TOOL_NONE, TOOL_TURRET, TOOL_AIM, TOOL_WALL, TOOL_ABIL };
+enum { TOOL_NONE, TOOL_TURRET, TOOL_AIM, TOOL_WALL, TOOL_ABIL, TOOL_WOOD };
 
 #define BAR_Y (MAPY + MH)
 static const Color UI_PANEL = {26, 36, 56, 255}, UI_PANEL2 = {36, 50, 78, 255}, UI_BG = {12, 18, 30, 255},
@@ -70,6 +70,9 @@ static float dragSX, dragSY;
 static int buyMax;
 static int curLevel, curMode;
 static float updReadyT;
+static float warnT;
+static uint32_t warned;
+static int warnSurge;
 static int shotMode;
 static char shotDir[256];
 static int lastWX, lastWY;
@@ -1167,6 +1170,7 @@ static void demo_start(void) {
 }
 
 static void enter_level(int l, int mode) {
+    warned = 0; warnT = 0;
     music_level(l);
     spr_refresh();
     curLevel = l; curMode = mode;
@@ -1669,6 +1673,14 @@ static void select_ability(int a) {
     tool = TOOL_ABIL; abSel = a; wallStage = 0; selTurret = -1;
     sfx_play(SFX_CLICK);
 }
+static void select_wood(void) {
+    if (!ST.woodWalls) { sfx_play(SFX_DENY); say("Wood walls are locked - CARPENTRY in the skill tree"); return; }
+    if (G.L.noWalls) { sfx_play(SFX_DENY); say("Walls are disabled here"); return; }
+    if (G.woodUsed >= ST.woodWalls) { sfx_play(SFX_DENY); say("No wood walls left"); return; }
+    tool = TOOL_WOOD; wallStage = 0; selTurret = -1;
+    sfx_play(SFX_CLICK);
+}
+
 static void select_wall(void) {
     if (G.L.noWalls) { sfx_play(SFX_DENY); say("Reinforcing is disabled here"); return; }
     if (G.wallsUsed >= ST.walls) { sfx_play(SFX_DENY); say("No reinforcements left"); return; }
@@ -1742,9 +1754,36 @@ static void hud_bottom(void) {
             if (mpress) { mpress = 0; select_wall(); }
         }
     }
+    {
+        int x = card_x(7) + 34, y = BAR_Y + 3, sel = tool == TOOL_WOOD, hov = in(x, y, 29, 27), un = ST.woodWalls > 0;
+        int left = ST.woodWalls - G.woodUsed;
+        panel(x, y, 29, 27, sel ? (Color){60, 96, 150, 255} : hov ? (Color){44, 60, 92, 255} : (Color){30, 42, 64, 255});
+        if (un) {
+            for (int k = 0; k < 4; k++) {
+                R(x + 6 + k * 4, y + 4 + (k & 1), 4, 11, (k & 1) ? (Color){128, 88, 50, 255} : (Color){156, 110, 64, 255});
+                R(x + 6 + k * 4, y + 4 + (k & 1), 1, 11, (Color){92, 62, 36, 255});
+            }
+            R(x + 5, y + 7, 19, 2, (Color){104, 70, 40, 255});
+            R(x + 5, y + 12, 19, 2, (Color){104, 70, 40, 255});
+            char b[16];
+            snprintf(b, sizeof b, "%d", G.L.noWalls ? 0 : left);
+            TS(b, x + 15 - TW(b) / 2, y + 18, left > 0 && !G.L.noWalls ? UI_TEXT : UI_BAD);
+        } else ico_lock(x + 11, y + 9);
+        T1("G", x + 23, y + 1, (Color){120, 140, 170, 255});
+        if (hov) {
+            uiUsed = 1;
+            tip(UI_TEXT, "WOOD WALL");
+            if (un) {
+                tip(UI_DIM, "Click two points to block or steer the flood.");
+                tip(UI_DIM, "Weak - the flood breaks it. Z picks it back up.");
+                tip(UI_TEXT, "HP %.0f", ST.woodHP);
+            } else tip(UI_DIM, "Locked - unlock CARPENTRY in the skill tree");
+            if (mpress) { mpress = 0; select_wood(); }
+        }
+    }
     static const char *AK[4] = {"Q", "W", "E", "R"};
     for (int a = 0; a < AB_COUNT; a++) {
-        int x = card_x(8) + 10 + a * 31, y = BAR_Y + 3, un = ST.a[a].unlocked;
+        int x = card_x(8) + 41 + a * 31, y = BAR_Y + 3, un = ST.a[a].unlocked;
         int sel = tool == TOOL_ABIL && abSel == a, hov = in(x, y, 29, 27), rdy = ability_ready(a);
         panel(x, y, 29, 27, sel ? (Color){60, 96, 150, 255} : hov ? (Color){44, 60, 92, 255} : (Color){30, 42, 64, 255});
         if (un) {
@@ -1766,9 +1805,9 @@ static void hud_bottom(void) {
             if (mpress) { mpress = 0; select_ability(a); }
         }
     }
-    int rx = card_x(8) + 10 + 4 * 31 + 4;
+    int rx = card_x(8) + 41 + 4 * 31 + 4;
     if (!G.L.started) {
-        if (button(rx, BAR_Y + 4, SW - rx - 4, 24, "START FLOOD  [SPACE]", 1, (Color){40, 120, 70, 255})) { G.L.started = 1; sfx_play(SFX_SURGE); }
+        if (button(rx, BAR_Y + 4, SW - rx - 4, 24, "START FLOOD  [SPACE]", 1, (Color){40, 120, 70, 255})) G.L.started = 1;
     } else {
         for (int k = 0; k < 3; k++) {
             char b[8];
@@ -1874,9 +1913,9 @@ static void draw_tool_overlay_world(void) {
             DrawCircleLines((int)px, (int)py, rng, (Color){255, 255, 255, 60});
             DrawCircleLines((int)(px + cosf(a) * d), (int)(py + sinf(a) * d), ST.t[TT_SINGULARITY].s2 * (toolBuild == 1 ? 1.5f : 1), (Color){190, 130, 255, 200});
         }
-    } else if (tool == TOOL_WALL || (tool == TOOL_ABIL && abSel == AB_ICEDAM)) {
-        float mxl = tool == TOOL_WALL ? 40 : 70 * ST.a[AB_ICEDAM].radius;
-        Color c = tool == TOOL_WALL ? (Color){170, 164, 156, 120} : (Color){190, 236, 255, 200};
+    } else if (tool == TOOL_WALL || tool == TOOL_WOOD || (tool == TOOL_ABIL && abSel == AB_ICEDAM)) {
+        float mxl = tool == TOOL_WALL ? 40 : tool == TOOL_WOOD ? 32 : 70 * ST.a[AB_ICEDAM].radius;
+        Color c = tool == TOOL_WALL ? (Color){170, 164, 156, 120} : tool == TOOL_WOOD ? (Color){170, 120, 70, 200} : (Color){190, 236, 255, 200};
         float wdt = tool == TOOL_WALL ? 7.f : 3.f;
         if (wallStage) {
             float dx = (float)(lx - wx0), dy = (float)(ly - wy0), L = sqrtf(dx * dx + dy * dy);
@@ -1900,15 +1939,15 @@ static void tool_labels(void) {
     const char *m = NULL;
     if (tool == TOOL_TURRET) m = TT_AIMED[toolType] ? "click to place, then aim" : "click to place";
     else if (tool == TOOL_AIM) m = "click to aim";
-    else if (tool == TOOL_WALL || (tool == TOOL_ABIL && abSel == AB_ICEDAM)) m = wallStage ? "click the end point" : "click the start point";
+    else if (tool == TOOL_WALL || tool == TOOL_WOOD || (tool == TOOL_ABIL && abSel == AB_ICEDAM)) m = wallStage ? "click the end point" : "click the start point";
     else if (tool == TOOL_ABIL) m = "click to cast";
     if (m) TS(m, mx + 10, my - 14, (Color){230, 240, 250, 220});
     if (tool == TOOL_NONE) {
         int wi = wall_at(lx, ly);
         if (wi >= 0 && G.walls[wi].type != SO_ICE) {
-            tip(UI_TEXT, G.walls[wi].type == SO_BARR ? "BARRICADE" : "STONE WALL");
+            tip(UI_TEXT, G.walls[wi].type == SO_BARR ? (G.walls[wi].user ? "WOOD WALL" : "BARRICADE") : "STONE WALL");
             tip(UI_DIM, "HP %.0f / %.0f", G.walls[wi].hp, G.walls[wi].hpMax);
-            if (G.walls[wi].type == SO_BARR) tip(UI_GOLD, "Press Z to remove");
+            if (G.walls[wi].type == SO_BARR) tip(UI_GOLD, G.walls[wi].user ? "Press Z to pick up and move" : "Press Z to remove");
         }
     }
 }
@@ -1967,9 +2006,11 @@ static void world_input(void) {
         if (wi >= 0) {
             Wall *w = &G.walls[wi];
             if (w->type == SO_BARR) {
+                int mine = w->user;
                 wall_remove(wi);
                 sfx_play(SFX_CRUMBLE);
                 for (int k = 0; k < 12; k++) fx_add(lx + frands() * 6, ly + frands() * 6, frands() * 20, frands() * 20, 0.6f, RGBA(130, 90, 52, 255), 5);
+                if (mine) { G.woodUsed--; tool = TOOL_WOOD; wallStage = 0; }
             }
         }
     }
@@ -2015,6 +2056,19 @@ static void world_input(void) {
                 sfx_play(SFX_WALL);
                 tool = TOOL_NONE;
             } else { sfx_play(SFX_DENY); say("Reinforce along land, next to the water"); }
+            wallStage = 0;
+        }
+    } else if (tool == TOOL_WOOD) {
+        if (!wallStage) { wallStage = 1; wx0 = lx; wy0 = ly; sfx_play(SFX_CLICK); }
+        else {
+            float dx = (float)(lx - wx0), dy = (float)(ly - wy0), L = sqrtf(dx * dx + dy * dy);
+            int ex = lx, ey = ly;
+            if (L > 32) { ex = wx0 + (int)(dx / L * 32); ey = wy0 + (int)(dy / L * 32); }
+            if (wall_place(wx0, wy0, ex, ey, SO_BARR, 1, ST.woodHP, 0) >= 0) {
+                G.woodUsed++;
+                sfx_play(SFX_WALL);
+                tool = TOOL_NONE;
+            } else sfx_play(SFX_DENY);
             wallStage = 0;
         }
     } else if (tool == TOOL_ABIL) {
@@ -2088,7 +2142,7 @@ static void draw_pause(void) {
 
 static void draw_help(void) {
     uiBlock = 0;
-    int w = 404, h = 244, x = (SW - w) / 2, y = (SH - h) / 2;
+    int w = 404, h = 256, x = (SW - w) / 2, y = (SH - h) / 2;
     R(0, 0, SW, SH, (Color){0, 0, 0, 140});
     panel(x, y, w, h, UI_PANEL);
     TC("HOW TO HOLD THE LINE", x + w / 2, y + 8, UI_GOLD);
@@ -2099,7 +2153,8 @@ static void draw_help(void) {
         "1-7     pick a turret (press again to switch build)",
         "Click   place it on solid ground. Lance/Gust/Void: click to aim",
         "F       reinforce a bank - click start, click end",
-        "Z       remove a barricade",
+        "G       wood wall (unlock CARPENTRY) - start, end",
+        "Z       remove a barricade / pick up a wood wall",
         "Q W E R abilities (unlocked in the skill tree)",
         "Space   start the flood / pause    Tab  game speed",
         "Wheel   zoom    right-drag / arrows  pan",
@@ -2109,7 +2164,7 @@ static void draw_help(void) {
         "and turrets the flood swallows drown. Build a step back.",
         "Every drop destroyed earns scrap, even when you lose.",
     };
-    for (int i = 0; i < (int)(sizeof L / sizeof L[0]); i++) TS(L[i], x + 14, y + 24 + i * 12, i < 2 || i > 11 ? UI_TEXT : (Color){180, 200, 230, 255});
+    for (int i = 0; i < (int)(sizeof L / sizeof L[0]); i++) TS(L[i], x + 14, y + 24 + i * 12, i < 2 || i > 12 ? UI_TEXT : (Color){180, 200, 230, 255});
     if (button(x + w / 2 - 40, y + h - 22, 80, 16, "GOT IT", 1, (Color){40, 110, 70, 255}) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_ESCAPE)) {
         helpOpen = 0;
         SV.seenTips = 1;
@@ -2127,8 +2182,9 @@ static void play_keys(void) {
     if (IsKeyPressed(KEY_E)) select_ability(2);
     if (IsKeyPressed(KEY_R)) select_ability(3);
     if (IsKeyPressed(KEY_F)) select_wall();
+    if (IsKeyPressed(KEY_G)) select_wood();
     if (IsKeyPressed(KEY_SPACE)) {
-        if (!G.L.started) { G.L.started = 1; sfx_play(SFX_SURGE); }
+        if (!G.L.started) G.L.started = 1;
         else paused = !paused;
     }
     if (IsKeyPressed(KEY_TAB)) { speedIdx = (speedIdx + 1) % 3; paused = 0; }
@@ -2182,12 +2238,13 @@ static void play_update(float dt) {
         int steps = 0;
         while (simAcc >= 1 / 60.f && steps < 6) { game_update(1 / 60.f); simAcc -= 1 / 60.f; steps++; }
     }
-    if (L->started) {
-        int si = -1;
-        for (int i = 0; i < L->nsurges; i++)
-            if (L->t >= L->surges[i].t0) si = i;
-        if (si != prevSurge) { if (si > 0) sfx_play(SFX_SURGE); prevSurge = si; }
-    }
+    if (warnT > 0) warnT -= dt;
+    if (L->started && !L->finished)
+        for (int i = 0; i < L->nsurges && i < 32; i++) {
+            if (warned & (1u << i)) continue;
+            if (L->t >= L->surges[i].t0 - 3.5f) { warned |= 1u << i; warnT = 3.4f; warnSurge = i; sfx_play(SFX_SURGE); }
+            break;
+        }
     if (L->finished && !resultsDone) { resultsDone = 1; grant_rewards(); tool = TOOL_NONE; selTurret = -1; music_stinger(L->won); }
     terrain_update();
     compose();
@@ -2196,6 +2253,26 @@ static void play_update(float dt) {
     world_pass_begin();
     if (!L->finished) draw_tool_overlay_world();
     EndTextureMode();
+}
+
+static void draw_flood_warning(void) {
+    float k = warnT, a = fminf(1, fminf(k / 0.4f, (3.4f - k) / 0.15f));
+    if (a <= 0) return;
+    int on = ((int)(k * 4)) & 1, y = MAPY + 22, sz = 20;
+    const char *m = "!! FLOOD INCOMING !!";
+    int tw = TWB(m, sz), w = tw + 40, x = (SW - w) / 2;
+    R(x, y, w, 30, CA((Color){14, 10, 16, 215}, a));
+    for (int i = 0; i < w; i += 8) {
+        Color hz = ((i / 8 + (int)(T * 6)) & 1) ? (Color){240, 70, 50, 255} : (Color){26, 20, 24, 255};
+        R(x + i, y, 4, 3, CA(hz, a));
+        R(x + i + 4, y + 27, 4, 3, CA(hz, a));
+    }
+    Color tc = on ? (Color){255, 236, 220, 255} : (Color){255, 76, 56, 255};
+    TBIG(m, x + 20 + 2, y + 6 + 2, sz, CA((Color){0, 0, 0, 255}, a * 0.6f));
+    TBIG(m, x + 20, y + 6, sz, CA(tc, a));
+    char b[40];
+    snprintf(b, sizeof b, "SURGE %d OF %d", warnSurge + 1, G.L.nsurges);
+    TC(b, SW / 2, y + 33, CA(UI_GOLD, a));
 }
 
 static void scene_play(void) {
@@ -2213,6 +2290,7 @@ static void scene_play(void) {
         panel(SW / 2 - w / 2, MAPY + 4, w, 14, (Color){20, 30, 48, 220});
         TC(m, SW / 2, MAPY + 7, UI_TEXT);
     }
+    if (warnT > 0 && !L->finished) draw_flood_warning();
     if (paused && !pauseMenu && !L->finished) TC("PAUSED - Space to resume", SW / 2, MAPY + 6, UI_GOLD);
     if (L->finished) draw_results();
     else if (helpOpen) draw_help();
@@ -2245,16 +2323,41 @@ static void dev_keys(void) {
     }
 }
 
+static RenderTexture2D upRT;
+static int upN;
+static float scaleX = 2, scaleY = 2;
 static void present(void) {
     int W = GetScreenWidth(), H = GetScreenHeight();
     float s = fminf((float)W / SW, (float)H / SH);
-    if (s >= 1) s = floorf(s);
+    if (s < 1) s = 1;
+    float si = floorf(s + 1e-3f);
+    int whole = s - si < 1e-3f;
+    if (whole) s = si;
+    float dw = whole ? SW * s : roundf(SW * s), dh = whole ? SH * s : roundf(SH * s);
+    if (W - dw < 3) dw = (float)W;
+    if (H - dh < 3) dh = (float)H;
     scaleS = s;
-    offX = floorf((W - SW * s) * 0.5f);
-    offY = floorf((H - SH * s) * 0.5f);
+    scaleX = dw / SW;
+    scaleY = dh / SH;
+    offX = floorf((W - dw) * 0.5f);
+    offY = floorf((H - dh) * 0.5f);
+    int N = whole && dw == SW * s && dh == SH * s ? 0 : (int)ceilf(fmaxf(scaleX, scaleY));
+    if (N > 6) N = 6;
+    if (N >= 2 && N != upN) {
+        if (upN) UnloadRenderTexture(upRT);
+        upRT = LoadRenderTexture(SW * N, SH * N);
+        SetTextureFilter(upRT.texture, TEXTURE_FILTER_BILINEAR);
+        upN = N;
+    }
+    if (N >= 2) {
+        BeginTextureMode(upRT);
+        DrawTexturePro(screenRT.texture, (Rectangle){0, 0, SW, -SH}, (Rectangle){0, 0, (float)(SW * N), (float)(SH * N)}, (Vector2){0, 0}, 0, WHITE);
+        EndTextureMode();
+    }
     BeginDrawing();
-    ClearBackground(BLACK);
-    DrawTexturePro(screenRT.texture, (Rectangle){0, 0, SW, -SH}, (Rectangle){offX, offY, SW * s, SH * s}, (Vector2){0, 0}, 0, WHITE);
+    ClearBackground(UI_BG);
+    if (N >= 2) DrawTexturePro(upRT.texture, (Rectangle){0, 0, (float)(SW * N), (float)(-SH * N)}, (Rectangle){offX, offY, dw, dh}, (Vector2){0, 0}, 0, WHITE);
+    else DrawTexturePro(screenRT.texture, (Rectangle){0, 0, SW, -SH}, (Rectangle){offX, offY, dw, dh}, (Vector2){0, 0}, 0, WHITE);
     EndDrawing();
 }
 
@@ -2336,6 +2439,7 @@ static void shots_run(void) {
         auto_place(runs[r].types, runs[r].nt);
         G.L.started = 1;
         run_sim(runs[r].secs);
+        warned = ~0u;
         camZ = runs[r].zoom;
         if (camZ > 1) { camX = runs[r].zx; camY = runs[r].zy; cam_clamp(); }
         if (r == 1) { tool = TOOL_TURRET; toolType = TT_ARC; mx = 300; my = 120; }
@@ -2387,6 +2491,13 @@ static void shots_run(void) {
     frame_draw(0);
     paused = 0;
     shot("15_camp_flood");
+    enter_level(2, 0);
+    helpOpen = 0;
+    G.L.started = 1;
+    run_sim(0.8f);
+    camZ = 1; camX = MW / 2.f; camY = MH / 2.f;
+    for (int k = 0; k < 12; k++) { T += 1 / 60.f; frameNo++; frame_draw(1 / 60.f); }
+    shot("17_flood_warning");
 }
 
 
@@ -2544,8 +2655,8 @@ int main(int argc, char **argv) {
         frameNo++;
         if (toastT > 0) toastT -= dt;
         Vector2 m = GetMousePosition();
-        mx = (int)floorf((m.x - offX) / scaleS);
-        my = (int)floorf((m.y - offY) / scaleS);
+        mx = (int)floorf((m.x - offX) / scaleX);
+        my = (int)floorf((m.y - offY) / scaleY);
         mdown = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
         mpress = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
         rpress = IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);

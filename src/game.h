@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #define GAME_NAME "FLOODLINE"
-#define GAME_VERSION "1.0.2"
+#define GAME_VERSION "1.0.3"
 #define REPO_RAW "https://raw.githubusercontent.com/binjin-maker/water/main/"
 #define EXE_ASSET "FloodlineTD.ex_"
 
@@ -132,8 +132,8 @@ typedef struct { int unlocked; float power, cd, radius; int charges; } AStat;
 typedef struct {
     TStat t[TT_COUNT];
     AStat a[AB_COUNT];
-    float campHP, scrap, reinforce, wallHP, moveTime, sandbag, grange, gdmg, regen, bounty, landDur, riprap;
-    int walls, headStart, secondWind, deep;
+    float campHP, scrap, reinforce, wallHP, moveTime, sandbag, grange, gdmg, regen, bounty, landDur, riprap, woodHP;
+    int walls, headStart, secondWind, deep, woodWalls;
 } Stats;
 extern Stats ST;
 
@@ -183,7 +183,7 @@ typedef struct {
     Turret tur[MAXTUR]; int ntur;
     Wall walls[MAXWALLS]; int nwalls;
     int used[TT_COUNT], lost[TT_COUNT];
-    int wallsUsed;
+    int wallsUsed, woodUsed;
     float abCd[AB_COUNT]; int abCharges[AB_COUNT];
     float backwashT, secondWindUsed;
     Pellet pel[MAXPEL]; int npel;

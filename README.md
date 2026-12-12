@@ -17,6 +17,7 @@ Rename `FloodlineTD.ex_` to `FloodlineTD.exe` after downloading, then run it. It
 - **7 turrets, 2 builds each:** Repeater, Scorcher, Arc Coil, Lance, Gust, Howitzer, Singularity. Their models change as you upgrade them: armor plating, heat sinks, antennas, hotter weapons and gold trim at mastery.
 - **4 abilities:** Meteor, Ice Dam, Skybolt, Backwash.
 - **Bank reinforcement:** stone-line a riverbank so it barely erodes. It protects turret ground but can't block the flood.
+- **Wood walls:** unlocked with CARPENTRY in the skill tree. They block and steer water, but they're weak and the flood breaks them.
 - **172 upgrades** in a skill tree, paid in three currencies: Scrap (every drop destroyed), Seals (first clears) and Stars (perfect clears and lifetime milestones). Mastery nodes never cap.
 - **12 levels**, each with a Challenge and a Horde mode: Meadow Creek, Twin Forks, Hex Isles, Canyon Run, Sandbar Delta, Old Dam, The Mire, Magma Vent (lava), Spiral Basin, Glacier Melt (two camps), Archipelago, The Deluge.
 
@@ -27,7 +28,8 @@ Rename `FloodlineTD.ex_` to `FloodlineTD.exe` after downloading, then run it. It
 | 1-7 | Pick a turret (press again to switch build) |
 | Left click | Place / aim / select |
 | F | Reinforce a bank (click start, click end) |
-| Z | Remove a barricade |
+| G | Wood wall (click start, click end) - unlock CARPENTRY first |
+| Z | Remove a barricade / pick up a wood wall |
 | Q W E R | Abilities |
 | Space | Start the flood / pause |
 | Tab | Game speed x1/x2/x3 |

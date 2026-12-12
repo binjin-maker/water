@@ -13,7 +13,7 @@ enum {
     EF_TUNLOCK, EF_TDMG, EF_TRATE, EF_TRANGE, EF_TCOUNT, EF_THP, EF_TS1, EF_TS2, EF_TBUILD, EF_TBUILDUP, EF_TMASTERY,
     EF_AUNLOCK, EF_APOW, EF_ACD, EF_ARAD, EF_ACHG,
     EF_CAMPHP, EF_SCRAP, EF_REINF, EF_WALLS, EF_WALLHP, EF_MOVE, EF_SANDBAG, EF_GRANGE, EF_GDMG, EF_REGEN, EF_BOUNTY,
-    EF_LANDDUR, EF_HEADSTART, EF_DEEP, EF_SECONDWIND
+    EF_LANDDUR, EF_HEADSTART, EF_DEEP, EF_SECONDWIND, EF_WOOD, EF_WOODN, EF_WOODHP
 };
 enum { SH_STAT, SH_UNLOCK, SH_BUILD, SH_ROOT };
 
@@ -90,6 +90,9 @@ void tree_build(void) {
     addn("scav", "SCAVENGER", "Scrap from drops +15% per rank", CUR_SCRAP, 5, 400, 1.5f, bounty, -1, 40, -170, SH_STAT, EF_SCRAP, 0, 0.15f);
     addn("tung", "TUNGSTEN", "All turrets +6% damage", CUR_SCRAP, 5, 450, 1.5f, shell, -1, -170, -190, SH_STAT, EF_GDMG, 0, 0.06f);
     addn("gran", "GRANITE", "Reinforced banks 50% tougher", CUR_SCRAP, 3, 380, 1.6f, stone, -1, -120, 140, SH_STAT, EF_WALLHP, 0, 0.5f);
+    int carp = addn("carp", "CARPENTRY", "Unlocks wood walls (G): 2 per level, weak", CUR_SEAL, 1, 1, 1, mason, -1, 0, 172, SH_UNLOCK, EF_WOOD, 0, 1);
+    addn("timber", "TIMBER", "+1 wood wall per level", CUR_SCRAP, 3, 150, 1.6f, carp, -1, -42, 205, SH_STAT, EF_WOODN, 0, 1);
+    addn("oak", "OAK BEAMS", "Wood walls +25% HP", CUR_SCRAP, 3, 180, 1.5f, carp, -1, 44, 196, SH_STAT, EF_WOODHP, 0, 0.25f);
     addn("quarry", "QUARRY", "+2 bank reinforcements", CUR_SCRAP, 2, 500, 2.0f, mason, -1, -10, 120, SH_STAT, EF_WALLS, 0, 2);
     addn("pile", "DEEP PILINGS", "Ground under turrets 60% tougher", CUR_SCRAP, 3, 420, 1.6f, hands, -1, -170, -60, SH_STAT, EF_REINF, 0, 0.6f);
     addn("roots", "ROOTWEAVE", "All land is 20% tougher", CUR_SCRAP, 3, 460, 1.6f, ero, -1, -165, 100, SH_STAT, EF_LANDDUR, 0, 0.2f);
@@ -218,7 +221,8 @@ void stats_compute(void) {
         dm[t] = rm[t] = gm[t] = hm[t] = 1; s1n[t] = s2n[t] = 0;
         ST.t[t].count = TCOUNT0[t];
     }
-    float wallMul = 1;
+    float wallMul = 1, woodMul = 1;
+    int woodN = 0;
     for (int a = 0; a < AB_COUNT; a++) { ST.a[a].power = 1; ST.a[a].cd = 1; ST.a[a].radius = 1; ST.a[a].charges = 1; }
     for (int i = 0; i < NNODES; i++) {
         Node *n = &NODES[i];
@@ -257,9 +261,14 @@ void stats_compute(void) {
         case EF_HEADSTART: ST.headStart = 1; break;
         case EF_DEEP: ST.deep = 1; break;
         case EF_SECONDWIND: ST.secondWind = 1; break;
+        case EF_WOOD: ST.woodWalls += 2; break;
+        case EF_WOODN: woodN += (int)(v * r); break;
+        case EF_WOODHP: woodMul += v * r; break;
         }
     }
     ST.riprap = wallMul;
+    if (ST.woodWalls) ST.woodWalls += woodN;
+    ST.woodHP = 260.f * woodMul;
     for (int t = 0; t < TT_COUNT; t++) {
         TStat *s = &ST.t[t];
         s->buildOwned[0] = 1;
