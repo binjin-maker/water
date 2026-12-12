@@ -356,10 +356,6 @@ static void lv_delta(LevelRun *L) {
     PP x1[] = {{262, 78, 9}, {232, 150, 9}};
     PP x2[] = {{382, 130, 9}, {352, 182, 9}, {330, 272, 9}};
     g_path(m, 3, 3); g_path(b1, 5, 3); g_path(b2, 5, 3); g_path(b3, 5, 3); g_path(x1, 2, 2); g_path(x2, 3, 2);
-    for (int k = 0; k < 18; k++) {
-        float x = 200 + frand() * 400, y = 20 + frand() * 260;
-        g_patch(x, y, 6 + frand() * 10, MAT_GRASS, 3);
-    }
     add_src(L, 5, 16, 9, 1, 0.4f);
     add_camp(L, 586, 262, 15);
 }
@@ -539,7 +535,6 @@ static void lv_dunes(LevelRun *L) {
     PP x3[] = {{420, 200, 9}, {560, 160, 9}};
     g_path(a, 6, 3); g_path(b, 6, 3); g_path(c, 6, 3); g_path(d, 5, 3);
     g_path(x1, 2, 2); g_path(x2, 2, 2); g_path(x3, 2, 2);
-    for (int k = 0; k < 7; k++) g_patch(60 + frand() * 520, 40 + frand() * 230, 7 + frand() * 9, MAT_GRASS, 3);
     for (int k = 0; k < 6; k++) g_patch(60 + frand() * 520, 40 + frand() * 230, 4 + frand() * 6, MAT_ROCK, 3);
     add_src(L, 150, 5, 9, 0, 1);
     add_src(L, 420, 5, 9, 0, 1);
