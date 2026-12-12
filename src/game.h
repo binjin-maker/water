@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #define GAME_NAME "FLOODLINE"
-#define GAME_VERSION "1.0.1"
+#define GAME_VERSION "1.0.2"
 #define REPO_RAW "https://raw.githubusercontent.com/binjin-maker/water/main/"
 #define EXE_ASSET "FloodlineTD.ex_"
 
@@ -41,7 +41,7 @@ enum { MODE_NORMAL, MODE_CHALLENGE, MODE_HORDE, MODE_COUNT };
 
 typedef struct { float n, mx, my, ax, ay, sp, pad0, pad1; } Cell;
 typedef struct {
-    uint8_t mat[NPIX], land[NPIX], solid[NPIX], deco[NPIX], dirty[NPIX];
+    uint8_t mat[NPIX], land[NPIX], solid[NPIX], deco[NPIX], dirty[NPIX], reinf[NPIX];
     int16_t obj[NPIX];
     float h[NPIX], fl[NPIX], dur[NPIX], dist[NPIX], fdx[NPIX], fdy[NPIX];
     int head[NPIX];
@@ -65,6 +65,8 @@ typedef struct {
     float spl[32][4];
     uint8_t splLava[32];
     int nspl;
+    float fire[32][2];
+    int nfire;
 } Sim;
 extern Sim *S;
 
@@ -130,7 +132,7 @@ typedef struct { int unlocked; float power, cd, radius; int charges; } AStat;
 typedef struct {
     TStat t[TT_COUNT];
     AStat a[AB_COUNT];
-    float campHP, scrap, reinforce, wallHP, moveTime, sandbag, grange, gdmg, regen, bounty, landDur;
+    float campHP, scrap, reinforce, wallHP, moveTime, sandbag, grange, gdmg, regen, bounty, landDur, riprap;
     int walls, headStart, secondWind, deep;
 } Stats;
 extern Stats ST;
@@ -155,7 +157,7 @@ typedef struct {
     float best[NLEVELS][MODE_COUNT];
     double totalKilled;
     int milestones;
-    float volMaster, volSfx, volAmb;
+    float volMaster, volSfx, volAmb, volMusic;
     int fullscreen, showFps, shake;
     int buildSel[TT_COUNT];
     int dev, seenTips;
@@ -244,6 +246,7 @@ int turret_can_place(int type, int cx, int cy);
 int turret_place(int type, int build, int cx, int cy, float aim);
 void turret_remove(int i, int refund);
 int wall_place(int x0, int y0, int x1, int y1, int type, int user, float hp, float life);
+int reinforce_bank(int x0, int y0, int x1, int y1);
 void wall_remove(int i);
 int wall_at(int x, int y);
 int turret_at(int x, int y);

@@ -35,6 +35,8 @@ typedef struct {
     float ab[8][4];
     uint8_t abLava[8];
     int nab;
+    float fp[8][2];
+    int nfp;
     uint32_t napalm;
     float *pg;
     uint32_t rs;
@@ -119,6 +121,7 @@ void terrain_collapse(int p0) {
         S->h[p] = S->fl[p];
         S->dur[p] = 0;
         S->deco[p] = 0;
+        S->reinf[p] = 0;
         S->collapses++;
         int x = p % MW, y = p / MW;
         for (int dy = -1; dy <= 1; dy++)
@@ -135,7 +138,7 @@ void terrain_collapse(int p0) {
                 int xx = x + dx, yy = y + dy;
                 if (xx < 1 || yy < 1 || xx >= MW - 1 || yy >= MH - 1) continue;
                 int q = yy * MW + xx;
-                if (!S->land[q] || S->solid[q] || S->mat[q] == MAT_ROCK) continue;
+                if (!S->land[q] || S->solid[q] || S->mat[q] == MAT_ROCK || S->reinf[q]) continue;
                 int cnt = 0;
                 for (int ey = -1; ey <= 1; ey++)
                     for (int ex = -1; ex <= 1; ex++) {
@@ -280,6 +283,7 @@ static void ph_move(int tid, int nth, void *arg) {
     T->absorbed = T->campDmg = T->killed = 0;
     T->napalm = 0;
     T->nab = 0;
+    T->nfp = 0;
     uint32_t r = T->rs;
     int a, b;
     split(S->np, tid, nth, &a, &b);
@@ -299,6 +303,10 @@ static void ph_move(int tid, int nth, void *arg) {
             S->hp[i] -= 55.f * dt;
             if (S->heat[i] < 0.7f) { S->heat[i] = 0.7f; S->htype[i] = HT_FIRE; }
             if (S->hp[i] <= 0) { S->alive[i] = 0; T->killed += 1; T->napalm++; continue; }
+            if (T->nfp < 8) {
+                r ^= r << 13; r ^= r >> 17; r ^= r << 5;
+                if ((r >> 27) == 0) { T->fp[T->nfp][0] = X[i]; T->fp[T->nfp][1] = Y[i]; T->nfp++; }
+            }
         }
         if (S->heat[i] > 0) S->heat[i] -= dt * 0.5f;
         int c; float w[4];
@@ -336,7 +344,7 @@ static void ph_move(int tid, int nth, void *arg) {
                 if (bk == 1) {
                     if (T->nero < EROCAP) {
                         T->ero[T->nero].p = p1;
-                        T->ero[T->nero].a = sp * K_BANK * ERODK[S->mat[p1]] * em * (lava ? 0.55f : 1.f);
+                        T->ero[T->nero].a = sp * K_BANK * ERODK[S->mat[p1]] * em * (lava ? 0.55f : 1.f) * (S->reinf[p1] ? 0.18f : 1.f);
                         T->nero++;
                     }
                 } else if (S->solid[p1] >= SO_WALL && T->nob < OBCAP) {
@@ -358,7 +366,7 @@ static void ph_move(int tid, int nth, void *arg) {
         int pn = (int)ny * MW + (int)nx;
         if (S->land[pn] && sp2 > 36.f && T->nero < EROCAP) {
             T->ero[T->nero].p = pn;
-            T->ero[T->nero].a = sqrtf(sp2) * dt * K_SCOUR * ERODK[S->mat[pn]] * em * (lava ? 0.5f : 1.f);
+            T->ero[T->nero].a = sqrtf(sp2) * dt * K_SCOUR * ERODK[S->mat[pn]] * em * (lava ? 0.5f : 1.f) * (S->reinf[pn] ? 0.18f : 1.f);
             T->nero++;
         }
         X[i] = nx; Y[i] = ny; VX[i] = vx; VY[i] = vy;
@@ -421,8 +429,10 @@ void sim_step(float dt) {
     par_run(ph_move, &ma);
     int nth = par_threads();
     S->nspl = 0;
+    S->nfire = 0;
     for (int t = 0; t < nth; t++) {
         TLocal *T = TL[t];
+        for (int k = 0; k < T->nfp && S->nfire < 32; k++) { S->fire[S->nfire][0] = T->fp[k][0]; S->fire[S->nfire][1] = T->fp[k][1]; S->nfire++; }
         for (int k = 0; k < T->nab && S->nspl < 32; k++) {
             memcpy(S->spl[S->nspl], T->ab[k], sizeof T->ab[k]);
             S->splLava[S->nspl++] = T->abLava[k];

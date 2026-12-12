@@ -32,7 +32,7 @@ static const int ASEAL[AB_COUNT] = {1, 1, 2, 2};
 static const float TF[TT_COUNT] = {1.0f, 1.25f, 1.5f, 1.5f, 1.3f, 1.8f, 2.4f};
 static const float AF[AB_COUNT] = {1.2f, 1.3f, 1.6f, 1.9f};
 static const float TCX[TT_COUNT] = {140, 270, 420, 340, 270, 430, 580};
-static const float TCY[TT_COUNT] = {0, -130, -210, 10, 150, 220, 0};
+static const float TCY[TT_COUNT] = {0, -165, -245, 20, 160, 235, 0};
 static const float ACX[AB_COUNT] = {20, 140, 270, 420};
 static const float ACY[AB_COUNT] = {250, 310, 360, 400};
 static const char *TKEY[TT_COUNT] = {"rep", "sco", "arc", "lan", "gus", "how", "sin"};
@@ -74,8 +74,8 @@ void tree_build(void) {
     int base = addn("base", "CAMP", "Camp HP +15% per rank", CUR_SCRAP, 6, 40, 1.45f, -1, -1, 0, 0, SH_ROOT, EF_CAMPHP, 0, 0.15f);
     int salv = addn("salv", "SALVAGE", "Scrap from drops +10% per rank", CUR_SCRAP, 10, 60, 1.35f, base, -1, -40, -62, SH_STAT, EF_SCRAP, 0, 0.10f);
     int found = addn("found", "REINFORCE", "Ground under turrets is 40% tougher", CUR_SCRAP, 4, 80, 1.6f, base, -1, -70, 0, SH_STAT, EF_REINF, 0, 0.4f);
-    int mason = addn("mason", "MASONRY", "+1 wall segment per level", CUR_SCRAP, 5, 70, 1.5f, base, -1, -40, 62, SH_STAT, EF_WALLS, 0, 1);
-    int stone = addn("stone", "STONEWORK", "Walls have +30% HP", CUR_SCRAP, 5, 120, 1.45f, mason, -1, -80, 100, SH_STAT, EF_WALLHP, 0, 0.3f);
+    int mason = addn("mason", "REVETMENT", "+1 bank reinforcement per level", CUR_SCRAP, 5, 70, 1.5f, base, -1, -40, 62, SH_STAT, EF_WALLS, 0, 1);
+    int stone = addn("stone", "STONEWORK", "Reinforced banks 30% tougher", CUR_SCRAP, 5, 120, 1.45f, mason, -1, -80, 100, SH_STAT, EF_WALLHP, 0, 0.3f);
     int hands = addn("hands", "QUICK HANDS", "Turrets warm up 25% faster", CUR_SCRAP, 3, 90, 1.6f, found, -1, -120, -30, SH_STAT, EF_MOVE, 0, 0.25f);
     int sandb = addn("sandb", "SANDBAGS", "Drops reaching camp hit 6% softer", CUR_SCRAP, 4, 150, 1.6f, base, -1, 30, 50, SH_STAT, EF_SANDBAG, 0, 0.06f);
     int targ = addn("targ", "TARGETING", "All turrets +3% range", CUR_SCRAP, 5, 140, 1.5f, salv, -1, -70, -110, SH_STAT, EF_GRANGE, 0, 0.03f);
@@ -83,14 +83,14 @@ void tree_build(void) {
     addn("repair", "FIELD REPAIR", "Turrets regain 1% HP per second", CUR_SCRAP, 3, 200, 1.7f, found, -1, -125, 22, SH_STAT, EF_REGEN, 0, 1.0f);
     int bounty = addn("bounty", "BOUNTY", "Level clear bonus +25%", CUR_SCRAP, 4, 180, 1.5f, salv, -1, 10, -110, SH_STAT, EF_BOUNTY, 0, 0.25f);
     int ero = addn("ero", "EROSION CONTROL", "All land is 12% tougher", CUR_SCRAP, 5, 160, 1.5f, found, -1, -115, 70, SH_STAT, EF_LANDDUR, 0, 0.12f);
-    addn("head", "HEAD START", "Abilities start every level ready", CUR_SEAL, 1, 1, 1, base, -1, 40, -40, SH_UNLOCK, EF_HEADSTART, 0, 1);
+    addn("head", "HEAD START", "Abilities start every level ready", CUR_SEAL, 1, 1, 1, base, -1, 10, -60, SH_UNLOCK, EF_HEADSTART, 0, 1);
     addn("deep", "DEEP POCKETS", "+1 of every turret", CUR_SEAL, 1, 3, 1, salv, -1, -20, -150, SH_UNLOCK, EF_DEEP, 0, 1);
     addn("wind", "SECOND WIND", "Free Backwash when the camp drops below 25%", CUR_STAR, 1, 2, 1, sandb, -1, 60, 100, SH_BUILD, EF_SECONDWIND, 0, 1);
     addn("levee", "LEVEE", "Camp HP +20% per rank", CUR_SCRAP, 4, 220, 1.6f, sandb, -1, 20, 110, SH_STAT, EF_CAMPHP, 0, 0.2f);
     addn("scav", "SCAVENGER", "Scrap from drops +15% per rank", CUR_SCRAP, 5, 400, 1.5f, bounty, -1, 40, -170, SH_STAT, EF_SCRAP, 0, 0.15f);
     addn("tung", "TUNGSTEN", "All turrets +6% damage", CUR_SCRAP, 5, 450, 1.5f, shell, -1, -170, -190, SH_STAT, EF_GDMG, 0, 0.06f);
-    addn("gran", "GRANITE", "Walls have +50% HP", CUR_SCRAP, 3, 380, 1.6f, stone, -1, -120, 140, SH_STAT, EF_WALLHP, 0, 0.5f);
-    addn("quarry", "QUARRY", "+2 wall segments", CUR_SCRAP, 2, 500, 2.0f, mason, -1, -10, 120, SH_STAT, EF_WALLS, 0, 2);
+    addn("gran", "GRANITE", "Reinforced banks 50% tougher", CUR_SCRAP, 3, 380, 1.6f, stone, -1, -120, 140, SH_STAT, EF_WALLHP, 0, 0.5f);
+    addn("quarry", "QUARRY", "+2 bank reinforcements", CUR_SCRAP, 2, 500, 2.0f, mason, -1, -10, 120, SH_STAT, EF_WALLS, 0, 2);
     addn("pile", "DEEP PILINGS", "Ground under turrets 60% tougher", CUR_SCRAP, 3, 420, 1.6f, hands, -1, -170, -60, SH_STAT, EF_REINF, 0, 0.6f);
     addn("roots", "ROOTWEAVE", "All land is 20% tougher", CUR_SCRAP, 3, 460, 1.6f, ero, -1, -165, 100, SH_STAT, EF_LANDDUR, 0, 0.2f);
 
@@ -113,7 +113,7 @@ void tree_build(void) {
         if (t == TT_SCORCHER) { dn = "FUEL MIX"; rn = "HEAT"; dd = "Burn damage +12% per rank"; rd = "Burn damage +8% per rank"; }
         if (t == TT_GUST) { dn = "PUSH"; rn = "MOTOR"; dd = "Push strength +12% per rank"; rd = "Push strength +8% per rank"; }
         if (t == TT_SINGULARITY) { dn = "APPETITE"; rn = "RECHARGE"; dd = "Swallows 12% more per second"; rd = "Void reopens 8% sooner"; }
-        float R1 = 36, R2 = 64, R3 = 90;
+        float R1 = 42, R2 = 70, R3 = 98;
         float ang[7];
         for (int i = 0; i < 7; i++) ang[i] = -PI / 2 + i * (2 * PI / 7);
         snprintf(k, sizeof k, "%s_dmg", TKEY[t]);
@@ -212,7 +212,7 @@ const char *node_desc(int i, char *buf, int sz) {
 void stats_compute(void) {
     memset(&ST, 0, sizeof ST);
     ST.campHP = 1; ST.scrap = 1; ST.reinforce = 1; ST.wallHP = 700; ST.moveTime = 1; ST.grange = 1; ST.gdmg = 1;
-    ST.landDur = 1; ST.walls = 2;
+    ST.landDur = 1; ST.walls = 2; ST.riprap = 1;
     float dm[TT_COUNT], rm[TT_COUNT], gm[TT_COUNT], hm[TT_COUNT], s1n[TT_COUNT], s2n[TT_COUNT];
     for (int t = 0; t < TT_COUNT; t++) {
         dm[t] = rm[t] = gm[t] = hm[t] = 1; s1n[t] = s2n[t] = 0;
@@ -259,7 +259,7 @@ void stats_compute(void) {
         case EF_SECONDWIND: ST.secondWind = 1; break;
         }
     }
-    ST.wallHP *= wallMul;
+    ST.riprap = wallMul;
     for (int t = 0; t < TT_COUNT; t++) {
         TStat *s = &ST.t[t];
         s->buildOwned[0] = 1;
@@ -303,7 +303,7 @@ static void save_path(char *buf, int n) {
 
 void save_defaults(void) {
     memset(&SV, 0, sizeof SV);
-    SV.volMaster = 0.8f; SV.volSfx = 0.8f; SV.volAmb = 0.6f;
+    SV.volMaster = 0.8f; SV.volSfx = 0.8f; SV.volAmb = 0.6f; SV.volMusic = 0.6f;
     SV.shake = 1;
 }
 
@@ -321,6 +321,7 @@ void save_write(void) {
     for (int i = 0; i < NNODES; i++)
         if (NODES[i].rank > 0) fprintf(f, "node %s %d\n", NODES[i].key, NODES[i].rank);
     fprintf(f, "set %.3f %.3f %.3f %d %d %d\n", SV.volMaster, SV.volSfx, SV.volAmb, SV.fullscreen, SV.showFps, SV.shake);
+    fprintf(f, "mus %.3f\n", SV.volMusic);
     fprintf(f, "bsel");
     for (int t = 0; t < TT_COUNT; t++) fprintf(f, " %d", SV.buildSel[t]);
     fprintf(f, "\n");
@@ -342,7 +343,8 @@ void save_read(void) {
         int a, b, c, d, e, g, h;
         float x, y, z;
         double dd;
-        if (sscanf(line, "cur %lf %f %f", &dd, &x, &y) == 3) { SV.cur[0] = dd; SV.cur[1] = x; SV.cur[2] = y; }
+        if (sscanf(line, "mus %f", &x) == 1) SV.volMusic = clampf(x, 0, 1);
+        else if (sscanf(line, "cur %lf %f %f", &dd, &x, &y) == 3) { SV.cur[0] = dd; SV.cur[1] = x; SV.cur[2] = y; }
         else if (sscanf(line, "lv %d %d %d %d %d %d %d %f %f %f", &a, &b, &c, &d, &e, &g, &h, &x, &y, &z) == 10) {
             if (a >= 0 && a < NLEVELS) {
                 SV.clr[a][0] = (uint8_t)b; SV.clr[a][1] = (uint8_t)c; SV.clr[a][2] = (uint8_t)d;

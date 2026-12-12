@@ -1,8 +1,59 @@
 #define SPR_N 19
 #define SPR_FR 4
-#define SPR_NPAL 49
-static const char SPR_CHARS[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUV";
-static const uint8_t SPR_PAL[SPR_NPAL][3] = {{0, 0, 0}, {10, 12, 22}, {38, 48, 82}, {54, 68, 112}, {86, 108, 160}, {26, 32, 56}, {28, 36, 62}, {96, 116, 168}, {18, 20, 34}, {178, 140, 62}, {222, 192, 110}, {120, 90, 38}, {54, 38, 16}, {96, 72, 32}, {206, 172, 96}, {206, 40, 36}, {252, 110, 96}, {255, 196, 186}, {120, 20, 20}, {150, 156, 172}, {76, 80, 96}, {34, 36, 44}, {150, 34, 18}, {226, 92, 26}, {250, 160, 40}, {255, 214, 80}, {255, 246, 206}, {196, 116, 52}, {236, 164, 92}, {116, 62, 28}, {120, 210, 255}, {226, 250, 255}, {255, 244, 150}, {128, 206, 250}, {70, 140, 220}, {190, 236, 255}, {58, 104, 190}, {110, 160, 236}, {34, 62, 124}, {12, 20, 44}, {6, 6, 12}, {120, 64, 206}, {196, 150, 255}, {62, 30, 110}, {244, 230, 255}, {110, 220, 90}, {200, 255, 150}, {240, 90, 220}, {255, 190, 245}};
+#define SPR_NPAL 52
+static const char SPR_CHARS[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXY";
+static const uint8_t SPR_PAL[SPR_NPAL][3] = {{0, 0, 0}, {10, 12, 22}, {38, 48, 82}, {54, 68, 112}, {86, 108, 160}, {26, 32, 56}, {28, 36, 62}, {96, 116, 168}, {18, 20, 34}, {178, 140, 62}, {222, 192, 110}, {120, 90, 38}, {54, 38, 16}, {96, 72, 32}, {206, 172, 96}, {206, 40, 36}, {252, 110, 96}, {255, 196, 186}, {120, 20, 20}, {150, 156, 172}, {76, 80, 96}, {34, 36, 44}, {150, 34, 18}, {226, 92, 26}, {250, 160, 40}, {255, 214, 80}, {255, 246, 206}, {196, 116, 52}, {236, 164, 92}, {116, 62, 28}, {120, 210, 255}, {226, 250, 255}, {255, 244, 150}, {128, 206, 250}, {70, 140, 220}, {190, 236, 255}, {58, 104, 190}, {110, 160, 236}, {34, 62, 124}, {12, 20, 44}, {6, 6, 12}, {120, 64, 206}, {196, 150, 255}, {62, 30, 110}, {244, 230, 255}, {110, 220, 90}, {200, 255, 150}, {240, 90, 220}, {255, 190, 245}, {230, 184, 64}, {255, 228, 128}, {150, 108, 34}};
+#define SPR_I_OUT 1
+#define SPR_I_NAVY 2
+#define SPR_I_NAVYM 3
+#define SPR_I_NAVYH 4
+#define SPR_I_NAVYD 5
+#define SPR_I_LEG 6
+#define SPR_I_LEGT 7
+#define SPR_I_GLASS 8
+#define SPR_I_BRASS 9
+#define SPR_I_BRASSH 10
+#define SPR_I_BRASSD 11
+#define SPR_I_BRASSO 12
+#define SPR_I_BRLEG 13
+#define SPR_I_BRLEGT 14
+#define SPR_I_RED 15
+#define SPR_I_REDH 16
+#define SPR_I_REDW 17
+#define SPR_I_REDD 18
+#define SPR_I_STEEL 19
+#define SPR_I_STEELD 20
+#define SPR_I_STEELK 21
+#define SPR_I_F1 22
+#define SPR_I_F2 23
+#define SPR_I_F3 24
+#define SPR_I_F4 25
+#define SPR_I_F5 26
+#define SPR_I_CU 27
+#define SPR_I_CUH 28
+#define SPR_I_CUD 29
+#define SPR_I_EB 30
+#define SPR_I_EW 31
+#define SPR_I_EY 32
+#define SPR_I_WB 33
+#define SPR_I_WB2 34
+#define SPR_I_WB3 35
+#define SPR_I_MB 36
+#define SPR_I_MBH 37
+#define SPR_I_MBD 38
+#define SPR_I_MBO 39
+#define SPR_I_BLACK 40
+#define SPR_I_PU 41
+#define SPR_I_PUH 42
+#define SPR_I_PUD 43
+#define SPR_I_PUW 44
+#define SPR_I_GN 45
+#define SPR_I_GNH 46
+#define SPR_I_PK 47
+#define SPR_I_PKH 48
+#define SPR_I_GOLD 49
+#define SPR_I_GOLDH 50
+#define SPR_I_GOLDD 51
 static const char *SPR_DATA[7][3][SPR_FR][SPR_N] = {
  {
   {

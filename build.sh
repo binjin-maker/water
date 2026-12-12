@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")"
 TARGET=${1:-win}
 RL=deps/raylib
-SRC="src/main.c src/sim.c src/levels.c src/combat.c src/tree.c src/audio.c src/par.c src/updater.c"
+SRC="src/main.c src/sim.c src/levels.c src/combat.c src/tree.c src/audio.c src/music.c src/par.c src/updater.c"
 MODS="rcore rshapes rtextures rtext rmodels raudio utils rglfw"
 mkdir -p build deps
 [ -d $RL ] || git clone --depth 1 --branch 5.5 https://github.com/raysan5/raylib.git $RL

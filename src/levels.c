@@ -6,7 +6,7 @@ const LevelInfo LEVELS[NLEVELS] = {
     {"HEX ISLES", "The flood comes from both sides.", THEME_MARSH, "SHORT SUPPLY", "-1 of every turret"},
     {"CANYON RUN", "Rock walls, one long straight.", THEME_CANYON, "HEAVY WATER", "Drops have +60% HP"},
     {"SANDBAR DELTA", "Sand banks melt like sugar.", THEME_SAND, "QUICKSAND", "Erosion x2.5, turrets -25% HP"},
-    {"OLD DAM", "Someone built barricades. Badly.", THEME_MEADOW, "NO MASONRY", "You can't build walls"},
+    {"OLD DAM", "Someone built barricades. Badly.", THEME_MEADOW, "NO MASONRY", "You can't reinforce banks"},
     {"THE MIRE", "Wide, slow, everywhere at once.", THEME_MARSH, "DOWNPOUR", "Drops +40% and 25% faster"},
     {"MAGMA VENT", "It isn't water. It burns.", THEME_LAVA, "MOLTEN CORE", "Lava has +50% HP"},
     {"SPIRAL BASIN", "Thin walls between every ring.", THEME_CANYON, "RAPIDS", "The flood moves 40% faster"},

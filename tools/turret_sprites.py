@@ -59,6 +59,9 @@ GN = col('gn', (110, 220, 90))
 GH = col('gnh', (200, 255, 150))
 PK = col('pk', (240, 90, 220))
 PKH = col('pkh', (255, 190, 245))
+GD = col('gold', (230, 184, 64))
+GDH = col('goldh', (255, 228, 128))
+GDD = col('goldd', (150, 108, 34))
 
 def blank():
     return [[None] * N for _ in range(N)]
@@ -451,6 +454,8 @@ def export(path):
     out.append('#define SPR_NPAL %d' % (len(names) + 1))
     out.append('static const char SPR_CHARS[] = "%s";' % chars[:len(names)])
     out.append('static const uint8_t SPR_PAL[SPR_NPAL][3] = {{0, 0, 0}, ' + ', '.join('{%d, %d, %d}' % PAL[n] for n in names) + '};')
+    for i, n in enumerate(names):
+        out.append('#define SPR_I_%s %d' % (n.upper(), i + 1))
     NOLEGS = False
     dump(out, 'SPR_DATA')
     NOLEGS = True

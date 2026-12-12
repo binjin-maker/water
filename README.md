@@ -14,8 +14,9 @@ Rename `FloodlineTD.ex_` to `FloodlineTD.exe` after downloading, then run it. It
 
 - **The flood is a physics sim.** Every speck of blue is a drop with its own HP. Water flows downhill, pools behind obstacles, overflows banks and spills through any gap.
 - **Erosion.** Water eats the banks. Channels widen, islands shrink, and a turret on a crumbling bank falls in. Turrets the flood swallows drown.
-- **7 turrets, 2 builds each:** Repeater, Scorcher, Arc Coil, Lance, Gust, Howitzer, Singularity.
+- **7 turrets, 2 builds each:** Repeater, Scorcher, Arc Coil, Lance, Gust, Howitzer, Singularity. Their models change as you upgrade them: armor plating, heat sinks, antennas, hotter weapons and gold trim at mastery.
 - **4 abilities:** Meteor, Ice Dam, Skybolt, Backwash.
+- **Bank reinforcement:** stone-line a riverbank so it barely erodes. It protects turret ground but can't block the flood.
 - **172 upgrades** in a skill tree, paid in three currencies: Scrap (every drop destroyed), Seals (first clears) and Stars (perfect clears and lifetime milestones). Mastery nodes never cap.
 - **12 levels**, each with a Challenge and a Horde mode: Meadow Creek, Twin Forks, Hex Isles, Canyon Run, Sandbar Delta, Old Dam, The Mire, Magma Vent (lava), Spiral Basin, Glacier Melt (two camps), Archipelago, The Deluge.
 
@@ -25,8 +26,8 @@ Rename `FloodlineTD.ex_` to `FloodlineTD.exe` after downloading, then run it. It
 | --- | --- |
 | 1-7 | Pick a turret (press again to switch build) |
 | Left click | Place / aim / select |
-| F | Stone wall (click start, click end) |
-| Z | Remove a barricade / pick up a wall |
+| F | Reinforce a bank (click start, click end) |
+| Z | Remove a barricade |
 | Q W E R | Abilities |
 | Space | Start the flood / pause |
 | Tab | Game speed x1/x2/x3 |
@@ -40,4 +41,8 @@ Rename `FloodlineTD.ex_` to `FloodlineTD.exe` after downloading, then run it. It
 
 `./build.sh win` cross-compiles the Windows exe with zig (`pip install ziglang`), `./build.sh linux` builds a Linux binary. Pure C + raylib 5.5.
 
-Saves live in `%APPDATA%\Floodline\save.txt`.
+Saves live in `%APPDATA%\Floodline\save.txt`. Settings has a WIPE SAVE DATA button.
+
+## Music
+
+Music by [Komiku](https://freemusicarchive.org/music/Komiku/), released under CC0 1.0: tracks from *Helice Awesome Dance Adventure !!* (menu, and the chill/fight versions of Road 1, Road 3, Road 4 and Cliff Road, which crossfade as the flood surges) and the win/lose jingles from *Incredible Kart Game*.
