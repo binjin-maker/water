@@ -752,7 +752,9 @@ static void t_gust(Turret *t, int ti, float dt) {
     int y0 = clampi((int)(t->y - R), 0, MH - 1), y1 = clampi((int)(t->y + R), 0, MH - 1);
     float W = 18.f + 20.f * log2f(1.f + t->dmg / 760.f), kr = fminf(1.f, 5.f * dt);
     float scl = t->gsc > 0 ? t->gsc : 1.f, demand = 0;
-    int any = 0, nsm = 0;
+    int any = 0, nsm = 0, nearSrc = 0;
+    for (int k = 0; k < G.L.nsrc; k++)
+        if (sq(G.L.src[k].x - t->x) + sq(G.L.src[k].y - t->y) < sq(R + 45.f)) nearSrc = 1;
     uint32_t nw = 0;
     float sm[4][4];
     for (int y = y0; y <= y1; y++)
@@ -768,13 +770,19 @@ static void t_gust(Turret *t, int ti, float dt) {
                 if (dx * ca + dy * sa < d * ch) continue;
                 ux = ca; uy = sa;
             }
-            float tw = W * (1.f - 0.5f * d / R);
+            float tw = W * (1.f - 0.5f * d / R), vent = 1.f;
+            if (nearSrc)
+                for (int k = 0; k < G.L.nsrc; k++) {
+                    float ds = sqrtf(sq(G.L.src[k].x - x) + sq(G.L.src[k].y - y));
+                    vent = fminf(vent, clampf((ds - 12.f) / 33.f, 0.f, 1.f));
+                }
+            if (vent <= 0.f) continue;
             for (int i = S->head[p]; i >= 0; i = S->nxt[i]) {
                 float along = S->vx[i] * ux + S->vy[i] * uy;
                 if (along < tw) {
                     float dv = (tw - along) * kr;
                     demand += dv;
-                    dv *= scl;
+                    dv *= scl * vent;
                     S->vx[i] += ux * dv; S->vy[i] += uy * dv;
                 }
             }
