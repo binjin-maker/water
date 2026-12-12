@@ -750,7 +750,7 @@ static void t_gust(Turret *t, int ti, float dt) {
     t->ang = t->aim;
     int x0 = clampi((int)(t->x - R), 0, MW - 1), x1 = clampi((int)(t->x + R), 0, MW - 1);
     int y0 = clampi((int)(t->y - R), 0, MH - 1), y1 = clampi((int)(t->y + R), 0, MH - 1);
-    float W = 22.f + 26.f * log2f(1.f + t->dmg / 760.f), kr = fminf(1.f, 5.f * dt);
+    float W = 18.f + 20.f * log2f(1.f + t->dmg / 760.f), kr = fminf(1.f, 5.f * dt);
     float scl = t->gsc > 0 ? t->gsc : 1.f, demand = 0;
     int any = 0, nsm = 0;
     uint32_t nw = 0;
@@ -783,7 +783,7 @@ static void t_gust(Turret *t, int ti, float dt) {
             uint32_t j = nsm < 4 ? (uint32_t)nsm++ : xr() % nw;
             if (j < 4) { sm[j][0] = x + 0.5f; sm[j][1] = y + 0.5f; sm[j][2] = ux; sm[j][3] = uy; }
         }
-    float cap = t->dmg * 28.f * dt, want = demand > cap ? fmaxf(0.04f, cap / demand) : 1.f;
+    float cap = t->dmg * 15.f * dt, want = demand > cap ? fmaxf(0.04f, cap / demand) : 1.f;
     t->gsc = scl + (want - scl) * 0.5f;
     t->pend += dt * (radial ? 26.f : 17.f) * fmaxf(1.f, R / 56.f);
     while (t->pend >= 1.f) {
