@@ -23,8 +23,8 @@ const char *TT_BUILD_DESC[TT_COUNT][3] = {
     {"Pushes water away in a cone.", "Blows outward in every direction.", "Range x2, push x1.5, narrow cone."},
     {"One heavy shell.", "Shell bursts into 5 bomblets.", "Radius x1.6, damage x1.6, slower."},
     {"Pulls and swallows the flood.", "Pull radius x1.5, lasts x1.5 longer.", "Collapses in a blast. Faster cycle."},
-    {"Freezes water into ice that melts.", "Bigger ice that lasts longer. Slower.", "Three small ice shots at once."},
-    {"Seeds water so it slows and grows.", "Bigger bursts that grow 40% faster.", "Three small seed bursts at once."},
+    {"Sprays a cone of frost.", "Wide cone. Ice lasts 60% longer.", "Long narrow jet. Range x1.6."},
+    {"Shotgun blast of 7 seeds.", "5 big seeds that grow 40% faster.", "12 small seeds per blast."},
 };
 const char *TT_DESC[TT_COUNT] = {
     "Cheap, fast pellets. Each hit splashes a few drops.",
@@ -34,8 +34,8 @@ const char *TT_DESC[TT_COUNT] = {
     "Aimed fan. No damage - pushes the flood back.",
     "Lobs shells into the densest water.",
     "Opens a void at an aimed spot that swallows water.",
-    "Freezes the flood into ice that blocks it, then melts. Fire turns ice to steam.",
-    "Turns water green and slow. Left alone, it grows into grass.",
+    "Sprays frost that freezes the flood into ice. The ice blocks water, then melts. Fire turns it to steam.",
+    "Shoots seeds like a shotgun. Seeded water turns green and slow, then grows into grass.",
 };
 const int TT_AIMED[TT_COUNT] = {0, 0, 0, 1, 1, 0, 2, 0, 0};
 const char *AB_NAME[AB_COUNT] = {"METEOR", "ICE DAM", "SKYBOLT", "BACKWASH"};
@@ -374,7 +374,7 @@ void wall_remove(int id) {
 static void wall_break(int id) {
     Wall *w = &G.walls[id];
     if (w->type == SO_ICE && w->frz > 0 && w->n > 0) {
-        int rel = (w->frz + 4) / 5;
+        int rel = (w->frz + 1) / 2;
         for (int k = 0; k < rel; k++) {
             int p = w->pix[xr() % (uint32_t)w->n];
             S->solid[p] = 0;
@@ -388,7 +388,8 @@ static void wall_break(int id) {
         uint32_t c = w->type == SO_ICE ? RGBA(200, 240, 255, 255) : w->type == SO_BARR ? RGBA(120, 84, 50, 255) : RGBA(150, 150, 150, 255);
         fx_add((float)(p % MW), (float)(p / MW), frands() * 15, frands() * 15, 0.7f, c, 5);
     }
-    sfx_play(w->type == SO_ICE ? SFX_ICE : SFX_CRUMBLE);
+    if (w->type != SO_ICE) sfx_play(SFX_CRUMBLE);
+    else if (G.sfxCd[SFX_ICE] <= 0) { sfx_play(SFX_ICE); G.sfxCd[SFX_ICE] = 0.3f; }
     wall_remove(id);
 }
 
@@ -402,40 +403,6 @@ static void ice_vaporize(int id) {
     if (G.sfxCd[SFX_STEAM] <= 0) { sfx_play(SFX_STEAM); G.sfxCd[SFX_STEAM] = 0.3f; }
     w->frz = 0;
     wall_remove(id);
-}
-
-static int wall_place_blob(float cx, float cy, float r, float hp, float life) {
-    int id = -1;
-    for (int i = 0; i < MAXWALLS; i++)
-        if (!G.walls[i].alive) { id = i; break; }
-    if (id < 0) return -1;
-    Wall *w = &G.walls[id];
-    memset(w, 0, sizeof *w);
-    int R = (int)ceilf(r);
-    for (int y = (int)cy - R; y <= (int)cy + R && w->n < WALLPIX; y++)
-        for (int x = (int)cx - R; x <= (int)cx + R && w->n < WALLPIX; x++) {
-            if (x < 1 || y < 1 || x >= MW - 1 || y >= MH - 1 || sq(x + 0.5f - cx) + sq(y + 0.5f - cy) > r * r) continue;
-            int p = y * MW + x, bad = 0;
-            if (S->solid[p] || S->land[p]) continue;
-            for (int i = S->head[p]; i >= 0; i = S->nxt[i]) if (S->alive[i]) { bad = 1; break; }
-            for (int k = 0; k < S->ncamp; k++)
-                if (sq(x - S->cx[k]) + sq(y - S->cy[k]) < sq(S->cr[k] + 3)) bad = 1;
-            if (!bad) w->pix[w->n++] = p;
-        }
-    if (w->n < 3) return -1;
-    for (int k = 0; k < w->n; k++) {
-        int p = w->pix[k];
-        S->solid[p] = SO_ICE;
-        S->obj[p] = (int16_t)id;
-        terrain_dirty(p);
-        sim_cell_update((p % MW) >> 1, (p / MW) >> 1);
-    }
-    w->alive = 1; w->type = SO_ICE; w->user = 7;
-    w->hp = w->hpMax = hp;
-    w->life = w->lifeMax = life;
-    w->x0 = w->x1 = (int)cx; w->y0 = w->y1 = (int)cy;
-    if (id >= G.nwalls) G.nwalls = id + 1;
-    return id;
 }
 
 static int find_front(float x, float y, float rmin, float rmax, int skipSeed, float *tx, float *ty) {
@@ -456,36 +423,122 @@ static int find_front(float x, float y, float rmin, float rmax, int skipSeed, fl
     return best < 1e9f;
 }
 
-static void cryo_shot(Turret *t, int ti, float tx, float ty) {
-    float r = t->s1, budget = t->dmg;
-    int R = (int)ceilf(r), n = 0;
-    double hs = 0;
-    for (int ring = 0; ring <= R && budget > 0; ring++)
-        for (int y = (int)ty - ring; y <= (int)ty + ring && budget > 0; y++)
-            for (int x = (int)tx - ring; x <= (int)tx + ring && budget > 0; x++) {
-                if (abs(x - (int)tx) != ring && abs(y - (int)ty) != ring) continue;
-                if (x < 0 || y < 0 || x >= MW || y >= MH || sq(x + 0.5f - tx) + sq(y + 0.5f - ty) > r * r) continue;
-                for (int i = S->head[y * MW + x]; i >= 0 && budget > 0; i = S->nxt[i]) {
-                    if (!S->alive[i]) continue;
-                    float h = S->hp[i];
-                    if (h <= budget) { budget -= h; hs += h; n++; dmg_particle(i, h + 1.f, ti); }
-                    else { dmg_particle(i, budget, ti); budget = 0; }
-                }
-            }
-    int w = wall_place_blob(tx, ty, r, 120.f + t->dmg * 0.25f, t->s2);
-    if (w >= 0) { G.walls[w].frz = n; G.walls[w].frzHp = n ? (float)(hs / n) : 0.f; }
-    float ca = cosf(t->ang), sa = sinf(t->ang);
-    line_add(t->x + ca * 9, t->y + sa * 9, tx, ty, 0.14f, RGBA(170, 232, 255, 255), 0);
-    ring_add(tx, ty, r + 2.f, 0.3f, 1);
-    for (int k = 0; k < 8; k++) {
-        float a = frand() * 2 * PI, sp = 8 + frand() * 18;
-        fx_add(tx + cosf(a) * r * 0.5f, ty + sinf(a) * r * 0.5f, cosf(a) * sp, sinf(a) * sp, 0.4f + frand() * 0.3f, (k & 1) ? RGBA(236, 250, 255, 255) : RGBA(150, 220, 255, 255), 5);
-    }
+static int ice_new(int ti, float life) {
+    for (int i = 0; i < MAXWALLS; i++)
+        if (!G.walls[i].alive) {
+            Wall *w = &G.walls[i];
+            memset(w, 0, sizeof *w);
+            w->alive = 1; w->type = SO_ICE; w->user = 7; w->own = ti;
+            w->hp = w->hpMax = 1.f;
+            w->life = w->lifeMax = life;
+            w->x0 = -1;
+            if (i >= G.nwalls) G.nwalls = i + 1;
+            return i;
+        }
+    return -1;
 }
 
-static void seed_shot(Turret *t, int ti, float tx, float ty) {
-    float r = t->s1, bud = t->dmg;
-    int R = (int)ceilf(r);
+static void ice_add(int id, int p, float hpPix) {
+    Wall *w = &G.walls[id];
+    w->pix[w->n++] = p;
+    S->solid[p] = SO_ICE;
+    S->obj[p] = (int16_t)id;
+    terrain_dirty(p);
+    sim_cell_update((p % MW) >> 1, (p / MW) >> 1);
+    w->hp += hpPix; w->hpMax += hpPix;
+    int x = p % MW, y = p / MW;
+    if (w->x0 < 0) { w->x0 = w->x1 = x; w->y0 = w->y1 = y; }
+    else { w->x0 = x < w->x0 ? x : w->x0; w->x1 = x > w->x1 ? x : w->x1; w->y0 = y < w->y0 ? y : w->y0; w->y1 = y > w->y1 ? y : w->y1; }
+}
+
+static int ice_ok(int p) {
+    int x = p % MW, y = p / MW;
+    if (x < 1 || y < 1 || x >= MW - 1 || y >= MH - 1 || S->solid[p] || S->land[p]) return 0;
+    for (int k = 0; k < S->ncamp; k++)
+        if (sq(x - S->cx[k]) + sq(y - S->cy[k]) < sq(S->cr[k] + 3)) return 0;
+    for (int k = 0; k < S->nsx; k++)
+        if (sq(x - S->sx[k]) + sq(y - S->sy[k]) < 12 * 12) return 0;
+    return 1;
+}
+
+static void t_cryo(Turret *t, int ti, float dt) {
+    t->iceT += dt;
+    t->retarget -= dt;
+    if (t->retarget <= 0) { t->retarget = 0.15f; t->hasT = find_first(t->x, t->y, 0, t->range + 4, &t->tx, &t->ty); }
+    t->firing = t->hasT;
+    if (!t->hasT) { t->frost = 0; return; }
+    t->ang = turn_to(t->ang, atan2f(t->ty - t->y, t->tx - t->x), 5 * dt);
+    float ca = cosf(t->ang), sa = sinf(t->ang);
+    float ox = t->x + ca * 8, oy = t->y + sa * 8;
+    float R = t->range, half = t->s1 * PI / 180.f, ch = cosf(half), fr = t->dmg * t->rate;
+    t->frost = fminf(t->frost + fr * dt, fr * 0.3f + 120.f);
+    int x0 = clampi((int)(ox - R), 0, MW - 1), x1 = clampi((int)(ox + R), 0, MW - 1);
+    int y0 = clampi((int)(oy - R), 0, MH - 1), y1 = clampi((int)(oy + R), 0, MH - 1);
+    static int cand[8192], ord[8192], cnt[132];
+    static uint8_t cb[8192];
+    int nc = 0, Ri = (int)R + 1;
+    if (Ri > 128) Ri = 128;
+    memset(cnt, 0, sizeof(int) * (Ri + 2));
+    for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++) {
+            int p = y * MW + x;
+            if (S->head[p] < 0 || S->solid[p]) continue;
+            float dx = x + 0.5f - ox, dy = y + 0.5f - oy, d2 = dx * dx + dy * dy;
+            if (d2 > R * R) continue;
+            float d = sqrtf(d2);
+            if (d > 0.5f && dx * ca + dy * sa < d * ch) continue;
+            if (nc >= 8192) continue;
+            int b = (int)d;
+            if (b > Ri) b = Ri;
+            cand[nc] = p; cb[nc] = (uint8_t)b; cnt[b + 1]++; nc++;
+        }
+    for (int b = 0; b <= Ri; b++) cnt[b + 1] += cnt[b];
+    for (int k = 0; k < nc; k++) ord[cnt[cb[k]]++] = cand[k];
+    const float hpPix = 3.f;
+    int nIce = 0;
+    for (int i = 0; i < G.nwalls; i++) nIce += G.walls[i].alive && G.walls[i].user == 7 && G.walls[i].own == ti;
+    for (int k = 0; k < nc && t->frost > 0; k++) {
+        int p = ord[k], froze = 0, left = 0;
+        double h0 = 0;
+        for (int i = S->head[p]; i >= 0; i = S->nxt[i]) {
+            if (!S->alive[i]) continue;
+            if (t->frost <= 0) { left = 1; break; }
+            float h = S->hp[i];
+            if (h <= t->frost) { t->frost -= h; h0 += h; froze++; dmg_particle(i, h + 1.f, ti); }
+            else { dmg_particle(i, t->frost, ti); t->frost = 0; left = 1; }
+        }
+        if (!froze || left || !ice_ok(p)) continue;
+        Wall *w = t->iceW >= 0 ? &G.walls[t->iceW] : NULL;
+        if (!w || !w->alive || w->type != SO_ICE || w->user != 7 || w->own != ti || w->n >= WALLPIX || t->iceT > 0.7f) {
+            if (nIce >= 3) continue;
+            nIce++;
+            t->iceW = ice_new(ti, t->s2);
+            t->iceT = 0;
+            if (t->iceW < 0) continue;
+            w = &G.walls[t->iceW];
+        }
+        ice_add(t->iceW, p, hpPix);
+        w->frzHp = (w->frzHp * w->frz + (float)h0) / (float)(w->frz + froze);
+        w->frz += froze;
+    }
+    for (int k = 0; k < 8; k++) {
+        float a = t->ang + frands() * half * 0.9f, sp = R * (1.4f + frand() * 1.2f), o = frand() * 2;
+        fx_add(ox + ca * o, oy + sa * o, cosf(a) * sp, sinf(a) * sp, 0.25f + frand() * 0.35f, (k & 1) ? RGBA(236, 250, 255, 255) : RGBA(150, 214, 255, 255), 18);
+    }
+    for (int k = 0; k < 2; k++) {
+        float a = t->ang + frands() * half * 0.7f, sp = R * (1.1f + frand() * 0.9f);
+        fx_add(ox, oy, cosf(a) * sp, sinf(a) * sp, 0.45f + frand() * 0.35f, RGBA(214, 238, 255, 255), 17);
+    }
+    if ((xr() & 3) == 0) {
+        float a = t->ang + frands() * half, sp = R * (1.2f + frand());
+        fx_add(ox, oy, cosf(a) * sp, sinf(a) * sp, 0.7f + frand() * 0.5f, RGBA(255, 255, 255, 255), 2);
+    }
+    t->flashT = 0.06f;
+    if (t->sfxT <= 0) { sfx_play(SFX_FROST); t->sfxT = 0.24f; }
+}
+
+static void seed_disk(float tx, float ty, float r, float bud, float grow, int ti) {
+    int R = (int)ceilf(r), n = 0;
     for (int ring = 0; ring <= R && bud > 0; ring++)
         for (int y = (int)ty - ring; y <= (int)ty + ring && bud > 0; y++)
             for (int x = (int)tx - ring; x <= (int)tx + ring && bud > 0; x++) {
@@ -493,49 +546,58 @@ static void seed_shot(Turret *t, int ti, float tx, float ty) {
                 if (x < 0 || y < 0 || x >= MW || y >= MH || sq(x + 0.5f - tx) + sq(y + 0.5f - ty) > r * r) continue;
                 for (int i = S->head[y * MW + x]; i >= 0 && bud > 0; i = S->nxt[i]) {
                     if (!S->alive[i] || S->seed[i] != 0 || S->pt[i] == PT_LAVA) continue;
-                    S->seed[i] = t->s2; S->heat[i] = 0.4f; S->htype[i] = HT_SEED; S->sown[i] = (uint8_t)ti;
+                    S->seed[i] = grow; S->heat[i] = 0.4f; S->htype[i] = HT_SEED; S->sown[i] = (uint8_t)ti;
                     bud -= fmaxf(S->hp[i], 1.f);
+                    n++;
                 }
             }
-    float ca = cosf(t->ang), sa = sinf(t->ang);
-    line_add(t->x + ca * 9, t->y + sa * 9, tx, ty, 0.12f, RGBA(150, 230, 110, 255), 1);
-    ring_add(tx, ty, r + 1.5f, 0.3f, 8);
-    for (int k = 0; k < 7; k++) {
-        float a = frand() * 2 * PI, sp = 6 + frand() * 16;
-        fx_add(tx + cosf(a) * r * 0.5f, ty + sinf(a) * r * 0.5f, cosf(a) * sp, sinf(a) * sp - 4, 0.5f + frand() * 0.4f, (k & 1) ? RGBA(200, 255, 150, 255) : RGBA(110, 210, 80, 255), 5);
-    }
+    if (n) {
+        ring_add(tx, ty, r + 1.f, 0.25f, 8);
+        for (int k = 0; k < 3; k++) {
+            float a = frand() * 2 * PI, sp = 6 + frand() * 12;
+            fx_add(tx, ty, cosf(a) * sp, sinf(a) * sp - 3, 0.45f + frand() * 0.3f, (k & 1) ? RGBA(200, 255, 150, 255) : RGBA(110, 210, 80, 255), 5);
+        }
+    } else
+        for (int k = 0; k < 2; k++) {
+            float a = frand() * 2 * PI, sp = 5 + frand() * 8;
+            fx_add(tx, ty, cosf(a) * sp, sinf(a) * sp, 0.3f, RGBA(150, 120, 80, 255), 5);
+        }
+}
+
+static void fire_seed(Turret *t, int ti, float a, float dist, float bud) {
+    if (G.npel >= MAXPEL) return;
+    Pellet *p = &G.pel[G.npel++];
+    p->x = t->x + cosf(a) * 9; p->y = t->y + sinf(a) * 9;
+    p->vx = cosf(a) * 190; p->vy = sinf(a) * 190;
+    p->life = t->range / 190.f * 1.3f;
+    p->tdist = clampf(dist, 6.f, t->range);
+    p->trav = 0;
+    p->dmg = bud; p->splash = t->s1; p->pierce = 0; p->src = ti; p->kind = 1;
 }
 
 static void t_seeder(Turret *t, int ti, float dt) {
-    t->spin += dt * 2;
-    if (t->cd > 0) return;
-    float tx, ty;
-    if (!find_front(t->x, t->y, 8, t->range, 1, &tx, &ty)) { t->cd = 0.2f; return; }
+    t->retarget -= dt;
+    if (t->retarget <= 0) { t->retarget = 0.15f; t->hasT = find_front(t->x, t->y, 10, t->range, 1, &t->tx, &t->ty); }
+    if (!t->hasT) return;
+    float want = atan2f(t->ty - t->y, t->tx - t->x), da = want - t->ang;
+    while (da > PI) da -= 2 * PI;
+    while (da < -PI) da += 2 * PI;
+    t->ang = turn_to(t->ang, want, 9 * dt);
+    if (t->cd > 0 || fabsf(da) > 0.35f) return;
     t->cd += 1.f / t->rate;
-    t->ang = atan2f(ty - t->y, tx - t->x);
-    int shots = t->s3 > 0 ? (int)t->s3 : 1;
-    for (int k = 0; k < shots; k++) {
-        float o = shots > 1 ? (k - 1) * t->s1 * 2.1f : 0.f, a = t->ang + PI / 2;
-        seed_shot(t, ti, tx + cosf(a) * o, ty + sinf(a) * o);
+    int n = t->s3 > 0 ? (int)t->s3 : 1;
+    float d = sqrtf(sq(t->tx - t->x) + sq(t->ty - t->y)), spread = n > 8 ? 0.55f : 0.42f;
+    for (int k = 0; k < n; k++) {
+        float a = t->ang + (n > 1 ? (k / (float)(n - 1) - 0.5f) * spread : 0.f) + frands() * 0.04f;
+        fire_seed(t, ti, a, d * (0.8f + frand() * 0.4f), t->dmg / n);
+    }
+    float ca = cosf(t->ang), sa = sinf(t->ang);
+    for (int k = 0; k < 6; k++) {
+        float a = t->ang + frands() * 0.6f, sp = 14 + frand() * 22;
+        fx_add(t->x + ca * 10, t->y + sa * 10, cosf(a) * sp, sinf(a) * sp, 0.25f + frand() * 0.2f, (k & 1) ? RGBA(214, 190, 130, 255) : RGBA(170, 220, 120, 255), 2);
     }
     t->flashT = 0.1f;
-    if (t->sfxT <= 0) { sfx_play(SFX_PLACE); t->sfxT = 0.4f; }
-}
-
-static void t_cryo(Turret *t, int ti, float dt) {
-    t->spin += dt * 3;
-    if (t->cd > 0) return;
-    float tx, ty;
-    if (!find_front(t->x, t->y, 8, t->range, 0, &tx, &ty)) { t->cd = 0.2f; return; }
-    t->cd += 1.f / t->rate;
-    t->ang = atan2f(ty - t->y, tx - t->x);
-    int shots = t->s3 > 0 ? (int)t->s3 : 1;
-    for (int k = 0; k < shots; k++) {
-        float o = shots > 1 ? (k - 1) * t->s1 * 2.3f : 0.f, a = t->ang + PI / 2;
-        cryo_shot(t, ti, tx + cosf(a) * o, ty + sinf(a) * o);
-    }
-    t->flashT = 0.1f;
-    if (t->sfxT <= 0) { sfx_play(SFX_ICE); t->sfxT = 0.35f; }
+    sfx_play(SFX_SEEDGUN);
 }
 
 static void tstats(int type, int build, Turret *t) {
@@ -573,12 +635,13 @@ static void tstats(int type, int build, Turret *t) {
         if (build == 2) { t->s3 = 1; t->rate *= 1.25f * up; }
         break;
     case TT_CRYO:
-        if (build == 1) { t->s1 *= 1.5f * up; t->s2 *= 1.6f; t->dmg *= 1.4f; t->rate *= 0.6f; }
-        if (build == 2) { t->s3 = 3; t->s1 *= 0.72f; t->dmg *= 0.55f * up; }
+        if (build == 1) { t->s1 *= 1.5f * up; t->s2 *= 1.6f; t->range *= 0.85f; }
+        if (build == 2) { t->range *= 1.6f * up; t->s1 *= 0.5f; t->dmg *= 1.1f; }
         break;
     case TT_SEED:
-        if (build == 1) { t->s1 *= 1.3f * up; t->s2 *= 0.6f; t->dmg *= 1.3f; t->rate *= 0.75f; }
-        if (build == 2) { t->s3 = 3; t->s1 *= 0.75f; t->dmg *= 0.6f * up; }
+        t->s3 = 7;
+        if (build == 1) { t->s3 = 5; t->s1 *= 1.3f * up; t->s2 *= 0.6f; t->dmg *= 1.2f; t->rate *= 0.8f; }
+        if (build == 2) { t->s3 = 12 + (up > 1 ? 3 : 0); t->s1 *= 0.75f; t->dmg *= 1.1f; }
         break;
     }
     if (t->flv > 0) {
@@ -675,6 +738,7 @@ int turret_place(int type, int build, int cx, int cy, float aim) {
     t->x = t->fx + TFOOT * 0.5f; t->y = t->fy + TFOOT * 0.5f;
     t->magJ = 0.72f + 0.56f * frand();
     t->tgtT = 9.f;
+    t->iceW = -1;
     tstats(type, build, t);
     t->hp = t->hpMax;
     t->mag = t->magMax;
@@ -736,7 +800,7 @@ static void fire_pellet(Turret *t, int ti, float a) {
     float d = sqrtf(sq(t->tx - t->x) + sq(t->ty - t->y)) - 6.f;
     p->tdist = clampf(d + frands() * 2.f, 4.f, t->range);
     p->trav = 0;
-    p->dmg = t->dmg; p->splash = t->s1; p->pierce = (int)t->s2; p->src = ti;
+    p->dmg = t->dmg; p->splash = t->s1; p->pierce = (int)t->s2; p->src = ti; p->kind = 0;
 }
 
 static void t_repeater(Turret *t, int ti, float dt) {
@@ -1401,6 +1465,11 @@ static void update_projectiles(float dt) {
             if (ix < 0 || iy < 0 || ix >= MW || iy >= MH) { dead = 1; break; }
             int q = iy * MW + ix;
             if (S->solid[q] && S->solid[q] != SO_TURRET && S->solid[q] != SO_ICE) { dead = 1; fx_add(p->x, p->y, 0, 0, 0.1f, RGBA(255, 255, 200, 255), 4); break; }
+            if (p->trav >= p->tdist && p->kind == 1) {
+                seed_disk(p->x, p->y, p->splash, p->dmg, G.tur[p->src].s2, p->src);
+                dead = 1;
+                break;
+            }
             if (p->trav >= p->tdist) {
                 int st = 1;
                 heat_set(HT_BLAST, 0.45f);
@@ -1469,6 +1538,8 @@ static void update_fx(float dt) {
         case 14: f->vx *= 0.985f; f->vy += 150 * dt; break;
         case 15: break;
         case 16: f->vx *= 0.96f; f->vy = f->vy * 0.97f - 4 * dt; break;
+        case 17: f->vx *= 0.93f; f->vy *= 0.93f; break;
+        case 18: f->vx *= 0.92f; f->vy *= 0.92f; break;
         default: break;
         }
     }

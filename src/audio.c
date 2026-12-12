@@ -219,6 +219,21 @@ static void gen(int id, float dur, int kind) {
             s = lp * 1.6f * env(t, 0.02f, 3.5f) * (0.7f + 0.3f * sinf(t * 90.f));
             break;
         }
+        case SFX_FROST: {
+            hp = w - prev; prev = w;
+            lp += (hp - lp) * 0.8f;
+            ph += 2 * PI * (2900.f + 700.f * sinf(t * 17.f)) / SR;
+            lp2 += ((an() > 0.992f ? 1.f : 0.f) - lp2) * 0.05f;
+            s = (lp * 0.9f + sinf(ph) * lp2 * 0.6f) * env(t, 0.04f, 4.f);
+            break;
+        }
+        case SFX_SEEDGUN: {
+            lp += (w - lp) * 0.2f;
+            ph += 2 * PI * (160.f * expf(-t * 22.f) + 60.f) / SR;
+            hp = w - prev; prev = w;
+            s = (lp * 0.8f + sinf(ph) * 0.9f) * expf(-t * 18.f) + hp * 0.25f * expf(-t * 60.f);
+            break;
+        }
         case SFX_POWER: {
             static const float NT[4] = {523.3f, 659.3f, 784.f, 1046.5f};
             int q = (int)(k * 4); if (q > 3) q = 3;
@@ -239,9 +254,9 @@ void sfx_init(void) {
     InitAudioDevice();
     audioOK = IsAudioDeviceReady();
     if (!audioOK) return;
-    static const float D[SFX_COUNT] = {0.07f, 0.28f, 0.14f, 0.24f, 0.22f, 0.7f, 0.5f, 0.8f, 0.14f, 0.12f, 0.12f, 0.7f, 0.8f, 0.5f, 1.3f, 1.3f, 1.7f, 1.1f, 1.1f, 0.04f, 0.32f, 0.16f, 0.35f, 0.4f, 0.03f, 0.2f, 0.5f, 0.35f, 0.7f};
-    static const float V[SFX_COUNT] = {0.22f, 0.28f, 0.3f, 0.35f, 0.45f, 0.55f, 0.25f, 0.45f, 0.45f, 0.35f, 0.4f, 0.6f, 0.4f, 0.4f, 0.65f, 0.5f, 0.62f, 0.45f, 0.45f, 0.3f, 0.4f, 0.35f, 0.32f, 0.4f, 0.1f, 0.3f, 0.32f, 0.26f, 0.3f};
-    static const float GP[SFX_COUNT] = {0.05f, 0.18f, 0.06f, 0.07f, 0.1f, 0.09f, 0.4f, 0.3f, 0.05f, 0.05f, 0.05f, 0.2f, 0.1f, 0.1f, 0.2f, 0.2f, 0.5f, 0.5f, 0.5f, 0.03f, 0.05f, 0.1f, 0.4f, 0.12f, 0.05f, 0.09f, 0.1f, 0.12f, 0.25f};
+    static const float D[SFX_COUNT] = {0.07f, 0.28f, 0.14f, 0.24f, 0.22f, 0.7f, 0.5f, 0.8f, 0.14f, 0.12f, 0.12f, 0.7f, 0.8f, 0.5f, 1.3f, 1.3f, 1.7f, 1.1f, 1.1f, 0.04f, 0.32f, 0.16f, 0.35f, 0.4f, 0.03f, 0.2f, 0.5f, 0.35f, 0.7f, 0.32f, 0.25f};
+    static const float V[SFX_COUNT] = {0.22f, 0.28f, 0.3f, 0.35f, 0.45f, 0.55f, 0.25f, 0.45f, 0.45f, 0.35f, 0.4f, 0.6f, 0.4f, 0.4f, 0.65f, 0.5f, 0.62f, 0.45f, 0.45f, 0.3f, 0.4f, 0.35f, 0.32f, 0.4f, 0.1f, 0.3f, 0.32f, 0.26f, 0.3f, 0.18f, 0.36f};
+    static const float GP[SFX_COUNT] = {0.05f, 0.18f, 0.06f, 0.07f, 0.1f, 0.09f, 0.4f, 0.3f, 0.05f, 0.05f, 0.05f, 0.2f, 0.1f, 0.1f, 0.2f, 0.2f, 0.5f, 0.5f, 0.5f, 0.03f, 0.05f, 0.1f, 0.4f, 0.12f, 0.05f, 0.09f, 0.1f, 0.12f, 0.25f, 0.2f, 0.12f};
     for (int i = 0; i < SFX_COUNT; i++) {
         sndVol[i] = V[i];
         sndGap[i] = GP[i];

@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #define GAME_NAME "FLOODLINE"
-#define GAME_VERSION "1.1.7"
+#define GAME_VERSION "1.1.8"
 #define REPO_RAW "https://raw.githubusercontent.com/binjin-maker/water/main/"
 #define EXE_ASSET "FloodlineTD.ex_"
 
@@ -104,7 +104,7 @@ typedef struct {
 typedef struct {
     int alive, type, user, stage;
     float hp, hpMax, life, lifeMax, hitT;
-    int x0, y0, x1, y1, n, frz;
+    int x0, y0, x1, y1, n, frz, own;
     float frzHp;
     int pix[WALLPIX];
 } Wall;
@@ -122,7 +122,8 @@ typedef struct {
     float dmg, rate, range, s1, s2, s3;
     int footCheck, firing, flv;
     float flashT, mag, magMax, rld, rldMax, idleT, spray, magJ, gsc;
-    float elev, scanT, tgtT, tgx, tgy;
+    float elev, scanT, tgtT, tgx, tgy, frost, iceT;
+    int iceW;
 } Turret;
 #define RGBA(r, g, b, a) (((uint32_t)(r) << 24) | ((uint32_t)(g) << 16) | ((uint32_t)(b) << 8) | (uint32_t)(a))
 
@@ -171,7 +172,7 @@ typedef struct {
 } Save;
 extern Save SV;
 
-typedef struct { float x, y, vx, vy, life, dmg, splash, tdist, trav; int pierce, src; } Pellet;
+typedef struct { float x, y, vx, vy, life, dmg, splash, tdist, trav; int pierce, src, kind; } Pellet;
 typedef struct { float sx, sy, tx, ty, t, T, dmg, rad; int src, cluster; } Shell;
 typedef struct { float x0, y0, x1, y1, life, lifeMax; uint32_t col; int kind, seed; } Line;
 typedef struct { float x, y, vx, vy, life, lifeMax, ph; uint32_t col; int kind; } Fx;
@@ -300,7 +301,7 @@ extern const int TT_AIMED[TT_COUNT];
 enum {
     SFX_PELLET, SFX_FLAME, SFX_ZAP, SFX_LASER, SFX_MORTAR, SFX_BOOM, SFX_GUST, SFX_VOID,
     SFX_PLACE, SFX_REMOVE, SFX_WALL, SFX_FALL, SFX_METEOR, SFX_ICE, SFX_THUNDER, SFX_BACKWASH,
-    SFX_SURGE, SFX_WIN, SFX_LOSE, SFX_CLICK, SFX_BUY, SFX_DENY, SFX_CAMP, SFX_CRUMBLE, SFX_HOVER, SFX_RELOAD, SFX_POWER, SFX_SPLASH, SFX_STEAM, SFX_COUNT
+    SFX_SURGE, SFX_WIN, SFX_LOSE, SFX_CLICK, SFX_BUY, SFX_DENY, SFX_CAMP, SFX_CRUMBLE, SFX_HOVER, SFX_RELOAD, SFX_POWER, SFX_SPLASH, SFX_STEAM, SFX_FROST, SFX_SEEDGUN, SFX_COUNT
 };
 
 #endif

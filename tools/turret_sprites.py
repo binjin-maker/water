@@ -65,9 +65,10 @@ GDD = col('goldd', (150, 108, 34))
 MS = col('moss', (48, 140, 52))
 MSH = col('mossh', (96, 190, 64))
 MSD = col('mossd', (28, 76, 34))
-GLS = col('glass_g', (158, 220, 176))
-GLH = col('glass_gh', (226, 252, 226))
-GLD = col('glass_gd', (104, 170, 128))
+YL = col('yel', (236, 196, 58))
+YLD = col('yeld', (170, 128, 30))
+SE = col('seed', (214, 176, 104))
+SED = col('seedd', (74, 50, 30))
 
 def blank():
     return [[None] * N for _ in range(N)]
@@ -329,47 +330,23 @@ def mk_howitzer(build, fr):
         for x in range(N):
             if c[y][x] == MB and (x + 0.5 - C) + (y + 0.5 - C) < -rb * 0.95:
                 c[y][x] = MH
-    ck = 11 if big else 10
-    for sy in (-1, 1):
-        y0, y1 = sorted((C + sy * 3, C + sy * 4))
-        rect(c, 6, y0, ck, y1, MD)
-        rect(c, 6, C + sy * 4, ck, C + sy * 4, MH if sy < 0 else MO)
-        P(c, 8, C + sy * 3, ST)
-    rect(c, 5, C - 2, 10, C + 2, SD)
-    rect(c, 5, C - 2, 10, C - 2, ST)
-    rect(c, 5, C - 1, 10, C, ST)
-    P(c, 10, C - 2, MO); P(c, 10, C + 2, MO)
-    br = (3, 4, 5, 6)[fr]
-    rect(c, br, C - 2, br + 1, C + 2, MO)
-    P(c, br, C - 2, SD); P(c, br + 1, C - 2, ST)
-    L = (5, 3, 2, 1)[fr]
-    x0 = 11
-    x1 = x0 + L - 1 + (1 if fr < 3 else 0)
-    rect(c, x0, C - 1, x1, C + 1, ST)
-    rect(c, x0, C + 1, x1, C + 1, SD)
-    if big:
-        rect(c, x0, C - 2, min(x1, x0 + 1), C - 2, SD)
-        rect(c, x0, C + 2, min(x1, x0 + 1), C + 2, SD)
-    m = x1 + 1
+    h = 2 if big else 1
+    x1 = (16, 14, 13, 10)[fr]
+    rect(c, 6, C - h, x1, C + h, ST)
+    rect(c, 6, C + h, x1, C + h, SD)
+    rect(c, 6, C - h, 6, C + h, SD)
     if fr == 3:
-        r = 2.6 if big else 2.2
-        cx, cy = m + r - 0.4, C + 0.5
-        disk(c, cx, cy, r + 0.6, SD)
+        r = 2.8 if big else 2.4
+        cx, cy = x1 + r, C + 0.5
+        disk(c, cx, cy, r + 0.5, SD)
         disk(c, cx - 0.3, cy - 0.3, r, ST)
-        disk(c, cx, cy, r - 0.9, BK)
+        disk(c, cx, cy, r - 1.0, BK)
     else:
-        h = (2, 2, 3)[fr] + (1 if big else 0)
-        rect(c, m, C - h, m + 1, C + h, SD)
-        rect(c, m, C - h, m + 1, C - h, ST)
-        P(c, m + 1, C, BK if fr == 2 else MO)
+        m = h + 1
+        rect(c, x1 + 1, C - m, x1 + 1, C + m, SD)
+        rect(c, x1 + 1, C - m, x1 + 1, C - m, ST)
         if build == 1:
-            for y in range(C - h + 1, C + h, 2):
-                P(c, m, y, MO)
-    if build == 1:
-        for (x, y) in ((11, C - 5), (11, C + 5)):
-            rect(c, x, y, x + 2, y, BR)
-            P(c, x + 2, y, BH)
-            P(c, x, y, BD)
+            P(c, x1 + 1, C - 1, MO); P(c, x1 + 1, C + 1, MO)
     outline(c)
     return c
 
@@ -408,70 +385,68 @@ def mk_cryo(build, fr):
             P(c, int(math.floor(cx + math.cos(a) * t)), int(math.floor(cy + math.sin(a) * t)), WB3)
     P(c, int(cx), int(cy), EW)
     if build == 2:
-        for yy in (C - 3, C, C + 3):
-            rect(c, 13, yy, 16, yy, ST)
-            P(c, 13, yy, SD)
-            P(c, 17, yy, EB if (fr + yy) % 2 else EW)
+        rect(c, 13, C - 1, 15, C + 1, ST)
+        rect(c, 13, C + 1, 15, C + 1, SD)
+        rect(c, 16, C, 17, C, ST)
+        P(c, 18, C, EW if fr % 2 else EB)
+    elif build == 1:
+        rect(c, 13, C - 1, 15, C + 1, ST)
+        rect(c, 13, C + 1, 15, C + 1, SD)
+        rect(c, 16, C - 2, 16, C + 2, ST)
+        rect(c, 17, C - 3, 17, C + 3, SD)
+        rect(c, 17, C - 2, 17, C + 2, WB3)
+        P(c, 17, C, EW if fr % 2 else EB)
+        for yy in (C - 4, C + 4):
+            P(c, 12, yy, WB3)
+            P(c, 13, yy, WB)
     else:
         rect(c, 13, C - 1, 16, C + 1, ST)
         rect(c, 13, C + 1, 16, C + 1, SD)
         P(c, 17, C - 1, WB3)
         P(c, 17, C, EW if fr % 2 else EB)
         P(c, 17, C + 1, WB3)
-    if build == 1:
-        for yy in (C - 4, C + 4):
-            P(c, 12, yy, WB3)
-            P(c, 13, yy, WB)
     outline(c)
     return c
 
 def mk_seed(build, fr):
     c = blank()
     legs(c)
-    capsule(c, NV, NH, ND, 2, 15, 5)
-    r = 4.4 if build == 1 else 3.6
-    cx, cy = C + 0.5 - 1.5, C + 0.5
-    disk(c, cx, cy, r + 1.0, SD)
-    disk(c, cx - 0.4, cy - 0.4, r + 0.6, ST)
-    disk(c, cx, cy, r, GLS)
-    disk(c, cx + 1.2, cy + 1.2, r - 0.6, GLS)
-    for y in range(N):
-        for x in range(N):
-            if c[y][x] == GLS and (x + 0.5 - cx) + (y + 0.5 - cy) > r * 0.9:
-                c[y][x] = GLD
-    x0, y0 = int(cx), int(cy)
-    s = fr % 2
-    P(c, x0, y0, MSD)
-    P(c, x0, y0 + 1, MSD)
-    P(c, x0 - 1, y0 - 1, MSH)
-    P(c, x0 - 2, y0 - 1, MSH)
-    P(c, x0 - 2, y0 - 2 + s, MSH)
-    P(c, x0 + 1, y0 - 1, MS)
-    P(c, x0 + 2, y0 - 1, MS)
-    P(c, x0 + 2, y0 - 1 - s, MS)
+    for y in range(C - 5, C + 6):
+        e = abs(y - C)
+        x0 = 3 + max(0, e - 3)
+        x1 = 14 - max(0, e - 3)
+        rect(c, x0, y, x1, y, NV)
+        P(c, x0, y, NM)
+    rect(c, 4, C - 5, 13, C - 5, NH)
+    rect(c, 4, C + 5, 13, C + 5, ND)
+    rect(c, 4, C - 3, 10, C + 3, YLD)
+    rect(c, 4, C - 3, 10, C - 3, YL)
+    rect(c, 4, C - 3, 4, C + 3, YL)
+    rect(c, 5, C - 2, 9, C + 2, SED)
+    for y in range(C - 2, C + 3):
+        for x in range(5, 10):
+            if (x * 7 + y * 13 + fr * 5) % 5 < 2:
+                P(c, x, y, SE)
     if build == 1:
-        P(c, x0, y0 - 1, MSD)
-        P(c, x0 - 1, y0 + 1, MSH)
-        P(c, x0 + 1, y0 + 1, MS)
-        P(c, x0 - 2, y0 + 2 - s, MSH)
-        P(c, x0 + 2, y0 + 1 + s, MS)
-    P(c, x0 - 2, y0 - 3, GLH)
-    P(c, x0 - 3, y0 - 2, GLH)
-    if build == 2:
-        for yy in (C - 3, C, C + 3):
-            rect(c, 13, yy, 16, yy, ST)
-            P(c, 13, yy, SD)
-            P(c, 17, yy, GH if (fr + yy) % 2 else GN)
-    else:
-        rect(c, 13, C - 1, 16, C + 1, ST)
-        rect(c, 13, C + 1, 16, C + 1, SD)
-        rect(c, 17, C - 2, 17, C + 2, MS)
-        P(c, 17, C - 2, MSH)
-        P(c, 17, C + 2, MSD)
-        P(c, 17, C, GH if fr % 2 else GN)
-    if build == 1:
-        for (x, y, k) in ((4, C - 5, MS), (5, C - 5, MSH), (11, C + 5, MS), (12, C + 5, MSD), (13, C - 4, MSH), (3, C + 4, MS)):
+        s2 = fr % 2
+        for (x, y, k) in ((6, C - 1, MSH), (7, C - 2 + s2, MS), (8, C, MSH), (6, C + 2, MS), (9, C + 1 - s2, MS)):
             P(c, x, y, k)
+        P(c, 7, C - 4, MSH); P(c, 8, C - 4, MS); P(c, 5, C + 4, MS); P(c, 12, C - 5, MS); P(c, 13, C + 4, MSH)
+    if build == 2:
+        rect(c, 11, C - 1, 14, C + 1, ST)
+        rect(c, 11, C + 1, 14, C + 1, SD)
+        rect(c, 15, C - 2, 15, C + 2, ST)
+        rect(c, 16, C - 3, 17, C + 3, ST)
+        rect(c, 16, C + 2, 17, C + 3, SD)
+        rect(c, 17, C - 2, 17, C + 2, BK)
+        P(c, 17, C - 1 + fr % 3, GN)
+    else:
+        for y0 in (C - 2, C + 1):
+            rect(c, 11, y0, 17, y0, ST)
+            rect(c, 11, y0 + 1, 17, y0 + 1, SD)
+            P(c, 17, y0, SD); P(c, 17, y0 + 1, BK)
+        rect(c, 11, C, 15, C, SK)
+        rect(c, 11, C - 2, 11, C + 2, SD)
     outline(c)
     return c
 

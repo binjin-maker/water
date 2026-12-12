@@ -25,8 +25,8 @@ static const float TBASE[TT_COUNT][6] = {
     {760, 1, 56, 130, 24, 0},
     {120, 0.5f, 160, 110, 9.0f, 0},
     {320, 1.f / 9.f, 100, 130, 4, 30},
-    {2000, 1.25f, 72, 110, 6.5f, 5.0f},
-    {2400, 1.25f, 80, 110, 9.0f, 3.4f},
+    {900, 1.f, 52, 110, 20.f, 4.0f},
+    {2400, 1.4f, 80, 110, 5.0f, 3.4f},
 };
 static const int TCOUNT0[TT_COUNT] = {4, 2, 1, 1, 1, 1, 1, 1, 1};
 static const int TSEAL[TT_COUNT] = {0, 1, 2, 2, 1, 2, 3, 2, 2};
@@ -49,8 +49,8 @@ static const Spec TSPEC[TT_COUNT] = {
     {"WIDE BLADES", "Fan cone +12% wider", 0.12f, 5, "TURBINE", "Push strength +15%", 0.15f, 5},
     {"PAYLOAD", "Blast radius +10%", 0.10f, 5, "QUICK FUSE", "Shell flight time -10%", 0.10f, 3},
     {"STABLE VOID", "Void lasts 12% longer", 0.12f, 5, "GRAVITY WELL", "Pull radius +10%", 0.10f, 5},
-    {"BIG CHILL", "Ice chunks +0.4 radius", 0.4f, 5, "PERMAFROST", "Ice lasts 15% longer", 0.15f, 5},
-    {"WIDE SPREAD", "Seed burst +0.5 radius", 0.5f, 5, "FERTILIZER", "Seeded water turns to grass 10% faster", 0.10f, 5},
+    {"WIDE SPRAY", "Frost cone +2 degrees", 2.f, 5, "PERMAFROST", "Ice lasts 15% longer", 0.15f, 5},
+    {"WIDE SPREAD", "Each seed spreads +0.5 wider", 0.5f, 5, "FERTILIZER", "Seeded water turns to grass 10% faster", 0.10f, 5},
 };
 
 static int addn(const char *key, const char *name, const char *desc, int cur, int maxr, float c0, float cm,
@@ -123,8 +123,8 @@ void tree_build(void) {
         if (t == TT_SCORCHER) { dn = "FUEL MIX"; rn = "HEAT"; dd = "Burn damage +12% per rank"; rd = "Burn damage +8% per rank"; }
         if (t == TT_GUST) { dn = "PUSH"; rn = "MOTOR"; dd = "Push strength +12% per rank"; rd = "Push strength +8% per rank"; }
         if (t == TT_SINGULARITY) { dn = "APPETITE"; rn = "RECHARGE"; dd = "Swallows 12% more per second"; rd = "Void reopens 8% sooner"; }
-        if (t == TT_CRYO) { dn = "FREEZE"; dd = "Freezes 12% more water per shot"; }
-        if (t == TT_SEED) { dn = "SEEDS"; dd = "Seeds 12% more water per shot"; }
+        if (t == TT_CRYO) { dn = "FREEZE"; rn = "CHILL"; dd = "Freezes 12% more water per second"; rd = "Freezes 8% faster per rank"; }
+        if (t == TT_SEED) { dn = "SEEDS"; dd = "Seeds 12% more water per blast"; }
         float R1 = 42, R2 = 70, R3 = 98;
         float ang[7];
         float sg = t == TT_SEED ? -1.f : 1.f;
@@ -148,7 +148,7 @@ void tree_build(void) {
         snprintf(k, sizeof k, "%s_dmg2", TKEY[t]);
         int dmg2 = addn(k, t == TT_GUST ? "HURRICANE" : "HEAVY", t == TT_GUST ? "Push strength +20% per rank" : "Damage +20% per rank", CUR_SCRAP, 5, 260 * f, 1.4f, dmg, -1, cx + cosf(ang[0]) * R2, cy + sinf(ang[0]) * R2, SH_STAT, EF_TDMG, t, 0.20f);
         snprintf(k, sizeof k, "%s_rate2", TKEY[t]);
-        int rate2 = addn(k, "OVERCLOCK", t == TT_SCORCHER || t == TT_GUST ? "Output +12% per rank" : "Fire rate +12% per rank", CUR_SCRAP, 4, 260 * f, 1.45f, rate, -1, cx + cosf(ang[1]) * R2, cy + sinf(ang[1]) * R2, SH_STAT, EF_TRATE, t, 0.12f);
+        int rate2 = addn(k, "OVERCLOCK", t == TT_SCORCHER || t == TT_GUST || t == TT_CRYO ? "Output +12% per rank" : "Fire rate +12% per rank", CUR_SCRAP, 4, 260 * f, 1.45f, rate, -1, cx + cosf(ang[1]) * R2, cy + sinf(ang[1]) * R2, SH_STAT, EF_TRATE, t, 0.12f);
         snprintf(k, sizeof k, "%s_rng2", TKEY[t]);
         addn(k, "LONG REACH", "Range +10% per rank", CUR_SCRAP, 3, 280 * f, 1.5f, rng, -1, cx + cosf(ang[2]) * R2, cy + sinf(ang[2]) * R2, SH_STAT, EF_TRANGE, t, 0.10f);
         snprintf(k, sizeof k, "%s_cnt2", TKEY[t]);

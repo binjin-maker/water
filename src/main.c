@@ -651,7 +651,7 @@ static void ft_power(int t, int lvl) {
         break;
     case TT_SINGULARITY: fg_remap(SPR_I_PU, SPR_I_PUH); fg_remap(SPR_I_PUD, SPR_I_PU); break;
     case TT_CRYO: fg_remap(SPR_I_WB, SPR_I_WB3); fg_remap(SPR_I_WB2, SPR_I_WB); break;
-    case TT_SEED: fg_remap(SPR_I_MOSS, SPR_I_MOSSH); fg_remap(SPR_I_MOSSD, SPR_I_MOSS); break;
+    case TT_SEED: fg_remap(SPR_I_YELD, SPR_I_YEL); break;
     }
     if (lvl < 2) return;
     static const uint8_t ACC[TT_COUNT] = {SPR_I_REDW, SPR_I_F4, SPR_I_EW, SPR_I_REDW, SPR_I_WB3, SPR_I_F4, SPR_I_PUW, SPR_I_EW, SPR_I_GNH};
@@ -759,7 +759,7 @@ static void ft_field_color(int t, int lv) {
         case TT_GUST: fg_remap(SPR_I_WB2, SPR_I_WB); break;
         case TT_SINGULARITY: fg_remap(SPR_I_PUD, SPR_I_PU); break;
         case TT_CRYO: fg_remap(SPR_I_WB2, SPR_I_WB); break;
-        case TT_SEED: fg_remap(SPR_I_MOSSD, SPR_I_MOSS); break;
+        case TT_SEED: fg_remap(SPR_I_SEEDD, SPR_I_YELD); break;
         }
     }
     if (gold) { fg_remap(SPR_I_STEELK, SPR_I_GOLDD); fg_remap(SPR_I_NAVYH, SPR_I_GOLDH); fg_remap(SPR_I_BRASSH, SPR_I_GOLDH); fg_remap(SPR_I_MBH, SPR_I_GOLDH); }
@@ -1358,6 +1358,11 @@ static void draw_world_objects(void) {
     }
     for (int i = 0; i < G.npel; i++) {
         Pellet *p = &G.pel[i];
+        if (p->kind == 1) {
+            R((int)(p->x - p->vx * 0.012f), (int)(p->y - p->vy * 0.012f), 1, 1, (Color){120, 196, 84, 150});
+            R((int)p->x, (int)p->y, 1, 1, (Color){226, 194, 118, 255});
+            continue;
+        }
         R((int)p->x, (int)p->y, 1, 1, (Color){255, 248, 190, 255});
         R((int)(p->x - p->vx * 0.008f), (int)(p->y - p->vy * 0.008f), 1, 1, (Color){255, 220, 120, 140});
     }
@@ -1446,7 +1451,7 @@ static void draw_world_objects(void) {
     }
     for (int i = 0; i < G.ntur; i++) {
         Turret *t = &G.tur[i];
-        if (!t->alive || t->type != TT_SCORCHER || !t->firing || t->fall > 0) continue;
+        if (!t->alive || (t->type != TT_SCORCHER && t->type != TT_CRYO) || !t->firing || t->fall > 0) continue;
         float ca = cosf(t->ang), sa = sinf(t->ang), ox = t->x + ca * 8, oy = t->y + sa * 8;
         float Lmax = t->range;
         for (int k = 0; k < S->ncamp; k++) {
@@ -1457,16 +1462,17 @@ static void draw_world_objects(void) {
         for (int q = 0; q < 2; q++) {
             float L = fminf(Lmax, t->range * (q ? 0.42f : 0.72f) * (0.9f + 0.1f * sinf(T * 41 + i * 3 + q))), h = t->s1 * PI / 180 * (q ? 0.32f : 0.6f);
             Vector2 a = {ox, oy}, b = {ox + cosf(t->ang - h) * L, oy + sinf(t->ang - h) * L}, c = {ox + cosf(t->ang + h) * L, oy + sinf(t->ang + h) * L};
-            Color col = q ? (Color){255, 220, 140, 70} : (Color){255, 110, 30, 46};
+            Color col = t->type == TT_CRYO ? (q ? (Color){150, 210, 255, 52} : (Color){60, 120, 210, 46}) : q ? (Color){255, 220, 140, 70} : (Color){255, 110, 30, 46};
             DrawTriangle(a, b, c, col);
             DrawTriangle(a, c, b, col);
         }
     }
     for (int i = 0; i < G.nfx; i++) {
         Fx *f = &G.fx[i];
-        if (f->kind != 3 && f->kind != 8) continue;
+        if (f->kind != 3 && f->kind != 8 && f->kind != 18) continue;
         float k = f->life / f->lifeMax;
-        if (f->kind == 3) DrawCircle((int)f->x, (int)f->y, 1.5f + (1 - k) * 2.5f, (Color){255, 100, 24, (unsigned char)(10 + 34 * k)});
+        if (f->kind == 18) DrawCircle((int)f->x, (int)f->y, 1.2f + (1 - k) * 2.f, (Color){60, 130, 230, (unsigned char)(8 + 26 * k)});
+        else if (f->kind == 3) DrawCircle((int)f->x, (int)f->y, 1.5f + (1 - k) * 2.5f, (Color){255, 100, 24, (unsigned char)(10 + 34 * k)});
         else DrawCircle((int)f->x, (int)f->y, 1.5f, (Color){255, 160, 50, (unsigned char)(70 * k)});
     }
     EndBlendMode();
@@ -1509,6 +1515,7 @@ static void draw_world_objects(void) {
         if (f->kind == 14 && k > 0.3f) sz = 2;
         if (f->kind == 15) { sz = 2; c.a = (unsigned char)(110 * fminf(1.f, k * 2.f)); R((int)f->x - 1, (int)f->y - 1, 2, 2, c); continue; }
         if (f->kind == 16) { DrawCircle((int)f->x, (int)f->y, 1.2f + (1 - k) * 3.f, (Color){230, 236, 242, (unsigned char)(120 * fminf(1, k * 1.5f) * fminf(1, (1 - k) * 5))}); continue; }
+        if (f->kind == 17) { DrawCircle((int)f->x, (int)f->y, 1.f + (1 - k) * 3.f, (Color){196, 230, 255, (unsigned char)(60 * fminf(1, k * 1.5f) * fminf(1, (1 - k) * 5))}); continue; }
         R((int)f->x - sz / 2, (int)f->y - sz / 2, sz, sz, c);
     }
     for (int i = 0; i < G.nln; i++) {
@@ -2477,11 +2484,11 @@ static void turret_card_panel(int t, int b, int x, int y, int alignBottom) {
     if (t == TT_SCORCHER) ST_ADD("BURN", "%.0f/s", q->dmg, PCT(s->dmg, bs.dmg), 0, 0);
     else if (t == TT_GUST) ST_ADD("PUSH", "%.0f", q->dmg, PCT(s->dmg, bs.dmg), 0, 0);
     else if (t == TT_SINGULARITY) ST_ADD("EATS", "%.0f/s", q->dmg, PCT(s->dmg, bs.dmg), 0, 0);
-    else if (t == TT_CRYO) ST_ADD("FREEZE", "%.0f", q->dmg, PCT(s->dmg, bs.dmg), 0, 0);
-    else if (t == TT_SEED) ST_ADD("SEEDS", "%.0f", q->dmg, PCT(s->dmg, bs.dmg), 0, 0);
+    else if (t == TT_CRYO) ST_ADD("FREEZE", "%.0f", q->dmg * q->rate, PCT(s->dmg * s->rate, bs.dmg * bs.rate), 0, 0);
+    else if (t == TT_SEED) ST_ADD("SOWS", "%.0f", q->dmg, PCT(s->dmg, bs.dmg), 0, 0);
     else ST_ADD("DAMAGE", "%.0f", q->dmg, PCT(s->dmg, bs.dmg), 0, 0);
     if (t == TT_SINGULARITY) ST_ADD("EVERY", "%.1fs", 1.f / q->rate, -PCT(s->rate, bs.rate), 0, 0);
-    else if (t != TT_SCORCHER && t != TT_GUST) ST_ADD("RATE", "%.1f/s", q->rate, PCT(s->rate, bs.rate), 0, 0);
+    else if (t != TT_SCORCHER && t != TT_GUST && t != TT_CRYO) ST_ADD("RATE", "%.1f/s", q->rate, PCT(s->rate, bs.rate), 0, 0);
     ST_ADD("RANGE", "%.0f", q->range, PCT(s->range, bs.range), 0, 0);
     ST_ADD("HP", "%.0f", s->hp, PCT(s->hp, bs.hp), 0, 0);
     switch (t) {
@@ -2496,8 +2503,8 @@ static void turret_card_panel(int t, int b, int x, int y, int alignBottom) {
         else ST_ADD("FLIGHT", "-%.0f%%", q->s2 * 100, 0, 1, 0);
         break;
     case TT_SINGULARITY: ST_ADD("LASTS", "%.1fs", q->s1, PCT(s->s1, bs.s1), 0, 0); ST_ADD("PULL", "%.0f", q->s2, PCT(s->s2, bs.s2), 0, 0); break;
-    case TT_CRYO: ST_ADD("ICE", "%.1fpx", q->s1, 0, 1, s->s1 - bs.s1); ST_ADD("LASTS", "%.1fs", q->s2, PCT(s->s2, bs.s2), 0, 0); break;
-    case TT_SEED: ST_ADD("BURST", "%.1fpx", q->s1, 0, 1, s->s1 - bs.s1); ST_ADD("GROWS", "%.1fs", q->s2, -PCT(s->s2, bs.s2), 0, 0); break;
+    case TT_CRYO: ST_ADD("CONE", "%.0f", q->s1, PCT(s->s1, bs.s1), 0, 0); ST_ADD("LASTS", "%.1fs", q->s2, PCT(s->s2, bs.s2), 0, 0); break;
+    case TT_SEED: ST_ADD("SEEDS", "x%.0f", q->s3, 0, 0, 0); ST_ADD("SPREAD", "%.1fpx", q->s1, 0, 1, s->s1 - bs.s1); ST_ADD("GROWS", "%.1fs", q->s2, -PCT(s->s2, bs.s2), 0, 0); break;
     }
     if (q->magMax > 0 && n < 8) ST_ADD("RELOAD", "%.1fs", q->rldMax, -(float)s->reload * 15.f, 0, 0);
 #undef ST_ADD
@@ -3524,15 +3531,22 @@ static void shots_run(void) {
         enter_level(0, 0);
         helpOpen = 0;
         rng_seed(77 + v);
-        int ty[2][3] = {{TT_SEED, TT_SEED, TT_SEED}, {TT_CRYO, TT_CRYO, TT_SCORCHER}};
+        int ty[2][3] = {{TT_SEED, TT_SEED, TT_SEED}, {TT_CRYO, TT_CRYO, TT_CRYO}};
         auto_place(ty[v], 3);
         G.L.started = 1;
-        run_sim(G.L.surges[0].t0 + (v ? 20.f : 30.f));
-        int f = -1;
-        for (int i = 0; i < G.ntur; i++) if (G.tur[i].alive && G.tur[i].type == (v ? TT_CRYO : TT_SEED)) { f = i; break; }
-        if (f >= 0) { camZ = 2; camX = G.tur[f].x + cosf(G.tur[f].ang) * 30; camY = G.tur[f].y + sinf(G.tur[f].ang) * 30; cam_clamp(); }
+        run_sim(G.L.surges[0].t0 + (v ? 32.f : 30.f));
+        int f = -1, want = v ? TT_CRYO : TT_SEED;
+        for (int guard = 0; guard < 900 && f < 0; guard++) {
+            for (int i = 0; i < G.ntur; i++)
+                if (G.tur[i].alive && G.tur[i].type == want && (v ? G.tur[i].firing : G.tur[i].flashT > 0.07f)) { f = i; break; }
+            if (f < 0) { T += 1 / 60.f; frameNo++; game_update(1 / 60.f); }
+        }
+        if (f >= 0 && !v) for (int k = 0; k < 6; k++) { T += 1 / 60.f; frameNo++; game_update(1 / 60.f); }
+        if (f >= 0 && v) for (int k = 0; k < 14 && G.tur[f].firing; k++) { T += 1 / 60.f; frameNo++; game_update(1 / 60.f); }
+        if (f >= 0) { camZ = 3; camX = G.tur[f].x + cosf(G.tur[f].ang) * 22; camY = G.tur[f].y + sinf(G.tur[f].ang) * 22; cam_clamp(); }
         paused = 1; frame_draw(0); paused = 0;
-        shot(v ? "36_cryo_steam" : "35_seeder");
+        shot(v ? "36_cryo_frost" : "35_seeder");
+
         long sd = 0, gr = 0;
         for (int i = 0; i < S->np; i++) sd += S->seed[i] != 0;
         for (int p = 0; p < NPIX; p++) gr += S->land[p] && S->mat[p] == MAT_GRASS && S->fl[p] < 1e8f && S->h[p] > S->fl[p] + 11.f && S->h[p] < S->fl[p] + 12.5f;
