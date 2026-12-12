@@ -13,17 +13,17 @@ enum {
     EF_TUNLOCK, EF_TDMG, EF_TRATE, EF_TRANGE, EF_TCOUNT, EF_THP, EF_TS1, EF_TS2, EF_TBUILD, EF_TBUILDUP, EF_TMASTERY,
     EF_AUNLOCK, EF_APOW, EF_ACD, EF_ARAD, EF_ACHG,
     EF_CAMPHP, EF_SCRAP, EF_REINF, EF_WALLS, EF_WALLHP, EF_MOVE, EF_SANDBAG, EF_GRANGE, EF_GDMG, EF_REGEN, EF_BOUNTY,
-    EF_LANDDUR, EF_HEADSTART, EF_DEEP, EF_SECONDWIND, EF_WOOD, EF_WOODN, EF_WOODHP
+    EF_LANDDUR, EF_HEADSTART, EF_DEEP, EF_SECONDWIND, EF_WOOD, EF_WOODN, EF_WOODHP, EF_FIELD, EF_TRELOAD
 };
 enum { SH_STAT, SH_UNLOCK, SH_BUILD, SH_ROOT };
 
 static const float TBASE[TT_COUNT][6] = {
-    {36, 6.0f, 64, 100, 5.0f, 0},
+    {40, 7.6f, 64, 100, 5.0f, 0},
     {150, 1, 34, 150, 26, 0},
-    {44, 2.0f, 72, 100, 16, 10},
-    {68.4f, 1.0f, 300, 100, 2, 0},
+    {58, 2.8f, 72, 100, 16, 12},
+    {86, 1.25f, 300, 100, 2, 0},
     {760, 1, 56, 130, 24, 0},
-    {90, 0.4f, 160, 110, 6.5f, 0},
+    {108, 0.5f, 160, 110, 6.5f, 0},
     {320, 1.f / 9.f, 100, 130, 4, 30},
 };
 static const int TCOUNT0[TT_COUNT] = {4, 2, 1, 1, 1, 1, 1};
@@ -80,7 +80,7 @@ void tree_build(void) {
     int sandb = addn("sandb", "SANDBAGS", "Drops reaching camp hit 6% softer", CUR_SCRAP, 4, 150, 1.6f, base, -1, 30, 50, SH_STAT, EF_SANDBAG, 0, 0.06f);
     int targ = addn("targ", "TARGETING", "All turrets +3% range", CUR_SCRAP, 5, 140, 1.5f, salv, -1, -70, -110, SH_STAT, EF_GRANGE, 0, 0.03f);
     int shell = addn("shell", "HARDENED", "All turrets +4% damage", CUR_SCRAP, 10, 160, 1.35f, targ, -1, -120, -150, SH_STAT, EF_GDMG, 0, 0.04f);
-    addn("repair", "FIELD REPAIR", "Turrets regain 1% HP per second", CUR_SCRAP, 3, 200, 1.7f, found, -1, -125, 22, SH_STAT, EF_REGEN, 0, 1.0f);
+    int repair = addn("repair", "FIELD REPAIR", "Turrets regain 1% HP per second", CUR_SCRAP, 3, 200, 1.7f, found, -1, -125, 22, SH_STAT, EF_REGEN, 0, 1.0f);
     int bounty = addn("bounty", "BOUNTY", "Level clear bonus +25%", CUR_SCRAP, 4, 180, 1.5f, salv, -1, 10, -110, SH_STAT, EF_BOUNTY, 0, 0.25f);
     int ero = addn("ero", "EROSION CONTROL", "All land is 12% tougher", CUR_SCRAP, 5, 160, 1.5f, found, -1, -115, 70, SH_STAT, EF_LANDDUR, 0, 0.12f);
     addn("head", "HEAD START", "Abilities start every level ready", CUR_SEAL, 1, 1, 1, base, -1, 10, -60, SH_UNLOCK, EF_HEADSTART, 0, 1);
@@ -95,6 +95,7 @@ void tree_build(void) {
     addn("oak", "OAK BEAMS", "Wood walls +25% HP", CUR_SCRAP, 3, 180, 1.5f, carp, -1, 44, 196, SH_STAT, EF_WOODHP, 0, 0.25f);
     addn("quarry", "QUARRY", "+2 bank reinforcements", CUR_SCRAP, 2, 500, 2.0f, mason, -1, -10, 120, SH_STAT, EF_WALLS, 0, 2);
     addn("pile", "DEEP PILINGS", "Ground under turrets 60% tougher", CUR_SCRAP, 3, 420, 1.6f, hands, -1, -170, -60, SH_STAT, EF_REINF, 0, 0.6f);
+    addn("field", "ON FIELD UPGRADES", "Spend damage dealt to water on 5 temporary levels per turret (U)", CUR_SEAL, 1, 2, 1, repair, -1, -212, 24, SH_UNLOCK, EF_FIELD, 0, 1);
     addn("roots", "ROOTWEAVE", "All land is 20% tougher", CUR_SCRAP, 3, 460, 1.6f, ero, -1, -165, 100, SH_STAT, EF_LANDDUR, 0, 0.2f);
 
     int prevUnl[TT_COUNT];
@@ -138,7 +139,7 @@ void tree_build(void) {
         snprintf(k, sizeof k, "%s_dmg2", TKEY[t]);
         int dmg2 = addn(k, t == TT_GUST ? "HURRICANE" : "HEAVY", t == TT_GUST ? "Push strength +20% per rank" : "Damage +20% per rank", CUR_SCRAP, 5, 260 * f, 1.4f, dmg, -1, cx + cosf(ang[0]) * R2, cy + sinf(ang[0]) * R2, SH_STAT, EF_TDMG, t, 0.20f);
         snprintf(k, sizeof k, "%s_rate2", TKEY[t]);
-        addn(k, "OVERCLOCK", t == TT_SCORCHER || t == TT_GUST ? "Output +12% per rank" : "Fire rate +12% per rank", CUR_SCRAP, 4, 260 * f, 1.45f, rate, -1, cx + cosf(ang[1]) * R2, cy + sinf(ang[1]) * R2, SH_STAT, EF_TRATE, t, 0.12f);
+        int rate2 = addn(k, "OVERCLOCK", t == TT_SCORCHER || t == TT_GUST ? "Output +12% per rank" : "Fire rate +12% per rank", CUR_SCRAP, 4, 260 * f, 1.45f, rate, -1, cx + cosf(ang[1]) * R2, cy + sinf(ang[1]) * R2, SH_STAT, EF_TRATE, t, 0.12f);
         snprintf(k, sizeof k, "%s_rng2", TKEY[t]);
         addn(k, "LONG REACH", "Range +10% per rank", CUR_SCRAP, 3, 280 * f, 1.5f, rng, -1, cx + cosf(ang[2]) * R2, cy + sinf(ang[2]) * R2, SH_STAT, EF_TRANGE, t, 0.10f);
         snprintf(k, sizeof k, "%s_cnt2", TKEY[t]);
@@ -157,6 +158,10 @@ void tree_build(void) {
         snprintf(k, sizeof k, "%s_bbu", TKEY[t]);
         snprintf(nm, sizeof nm, "%s+", TT_BUILD[t][2]);
         addn(k, nm, "Strengthens this build by 25%", CUR_STAR, 1, 1, 1, bB, -1, cx + cosf(bb) * R3, cy + sinf(bb) * R3, SH_BUILD, EF_TBUILDUP, t, 2);
+        if (t == TT_REPEATER || t == TT_LANCE || t == TT_HOWITZER) {
+            snprintf(k, sizeof k, "%s_rld", TKEY[t]);
+            addn(k, "QUICK RELOAD", "Reloads 15% faster per rank", CUR_SCRAP, 3, 200 * f, 1.5f, rate2, -1, cx + cosf(ang[1]) * R3, cy + sinf(ang[1]) * R3, SH_STAT, EF_TRELOAD, t, 0.15f);
+        }
         snprintf(k, sizeof k, "%s_mast", TKEY[t]);
         addn(k, "MASTERY", "+5% damage per rank. Never caps.", CUR_SCRAP, -1, 700 * f, 1.25f, dmg2, -1, cx + cosf(ang[0]) * R3, cy + sinf(ang[0]) * R3, SH_STAT, EF_TMASTERY, t, 0.05f);
     }
@@ -179,6 +184,15 @@ void tree_build(void) {
         addn(k, "TWIN CAST", "Holds a second charge", CUR_STAR, 1, 2, 1, cd, -1, cx + R1 * 1.6f, cy + R1 * 0.9f, SH_BUILD, EF_ACHG, a, 1);
     }
     NODES[findk("rep_unl")].rank = 1;
+}
+
+int node_ttype(int i) { Node *n = &NODES[i]; return (n->eff <= EF_TMASTERY || n->eff == EF_TRELOAD) ? n->tt : -1; }
+int node_build(int i) { Node *n = &NODES[i]; return (n->eff == EF_TBUILD || n->eff == EF_TBUILDUP) ? (int)n->val : -1; }
+
+void tstat_base(int t, TStat *o) {
+    memset(o, 0, sizeof *o);
+    o->dmg = TBASE[t][0]; o->rate = TBASE[t][1]; o->range = TBASE[t][2]; o->hp = TBASE[t][3]; o->s1 = TBASE[t][4]; o->s2 = TBASE[t][5];
+    if (t == TT_SCORCHER || t == TT_GUST) o->rate = 1;
 }
 
 float node_cost(int i) {
@@ -264,6 +278,8 @@ void stats_compute(void) {
         case EF_WOOD: ST.woodWalls += 2; break;
         case EF_WOODN: woodN += (int)(v * r); break;
         case EF_WOODHP: woodMul += v * r; break;
+        case EF_FIELD: ST.field = 1; break;
+        case EF_TRELOAD: ST.t[t].reload += n->rank; break;
         }
     }
     ST.riprap = wallMul;
@@ -381,4 +397,5 @@ void save_read(void) {
     fclose(f);
     int r = findk("rep_unl");
     if (r >= 0 && NODES[r].rank < 1) NODES[r].rank = 1;
+    SV.dev = 0;
 }

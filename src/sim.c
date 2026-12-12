@@ -17,8 +17,10 @@ void rng_seed(uint32_t s) { rs = s ? s : 1; }
 #define VMAX 95.f
 #define FRICT 1.0f
 #define PICB 0.12f
-#define K_BANK 0.85f
-#define K_SCOUR 0.09f
+#define K_BANK 1.6f
+#define K_SCOUR 0.18f
+#define K_SHEAR 0.4f
+#define K_FIELD 0.55f
 
 static const float ERODK[MAT_COUNT] = {1.0f, 1.0f, 2.2f, 1.35f, 0.0f, 1.5f, 0.35f, 0.3f};
 float erod_of(int m) { return ERODK[m]; }
@@ -38,6 +40,7 @@ typedef struct {
     float fp[8][2];
     int nfp;
     uint32_t napalm;
+    double dealt;
     float *pg;
     uint32_t rs;
 } TLocal;
@@ -117,6 +120,11 @@ void terrain_collapse(int p0) {
         if (!S->land[p] || S->mat[p] == MAT_ROCK) continue;
         int so = S->solid[p];
         if (so && so != SO_TURRET) continue;
+        if (S->mat[p] == MAT_ICE && S->meltHP > 0) {
+            uint32_t r = xr();
+            for (int k = 0; k < 2; k++)
+                if ((r >> (k * 8) & 255) < 150) sim_spawn(p % MW + 0.5f, p / MW + 0.5f, (int)((r >> 16) & 15) - 7.5f, (int)((r >> 20) & 15) - 7.5f, S->meltHP, PT_WATER);
+        }
         S->land[p] = 0;
         S->h[p] = S->fl[p];
         S->dur[p] = 0;
@@ -165,6 +173,8 @@ int sim_spawn(float x, float y, float vx, float vy, float hp, int type) {
 
 int dmg_particle(int i, float d, int src) {
     if (!S->alive[i]) return 0;
+    float h = S->hp[i];
+    S->dealt += d < h ? d : (h > 0 ? h : 0);
     S->hp[i] -= d;
     if (S->hp[i] <= 0) {
         S->alive[i] = 0;
@@ -282,6 +292,7 @@ static void ph_move(int tid, int nth, void *arg) {
     T->nero = T->nob = 0;
     T->absorbed = T->campDmg = T->killed = 0;
     T->napalm = 0;
+    T->dealt = 0;
     T->nab = 0;
     T->nfp = 0;
     uint32_t r = T->rs;
@@ -300,6 +311,7 @@ static void ph_move(int tid, int nth, void *arg) {
         int lava = S->pt[i] == PT_LAVA;
         if (S->burn[i] > 0) {
             S->burn[i] -= dt;
+            T->dealt += S->hp[i] > 0 ? fminf(55.f * dt, S->hp[i]) : 0;
             S->hp[i] -= 55.f * dt;
             if (S->heat[i] < 0.7f) { S->heat[i] = 0.7f; S->htype[i] = HT_FIRE; }
             if (S->hp[i] <= 0) { S->alive[i] = 0; T->killed += 1; T->napalm++; continue; }
@@ -364,6 +376,15 @@ static void ph_move(int tid, int nth, void *arg) {
             }
         }
         int pn = (int)ny * MW + (int)nx;
+        if (sp2 > 64.f && T->nero < EROCAP) {
+            r ^= r << 13; r ^= r >> 17; r ^= r << 5;
+            int dir = r & 3, q = pn + (dir == 0 ? 1 : dir == 1 ? -1 : dir == 2 ? MW : -MW);
+            if (q >= 0 && q < NPIX && S->land[q] && S->mat[q] != MAT_ROCK) {
+                T->ero[T->nero].p = q;
+                T->ero[T->nero].a = sqrtf(sp2) * dt * K_SHEAR * ERODK[S->mat[q]] * em * (lava ? 0.5f : 1.f) * (S->reinf[q] ? 0.18f : 1.f);
+                T->nero++;
+            }
+        }
         if (S->land[pn] && sp2 > 36.f && T->nero < EROCAP) {
             T->ero[T->nero].p = pn;
             T->ero[T->nero].a = sqrtf(sp2) * dt * K_SCOUR * ERODK[S->mat[pn]] * em * (lava ? 0.5f : 1.f) * (S->reinf[pn] ? 0.18f : 1.f);
@@ -420,6 +441,31 @@ static void spatial_sort(void) {
     u = S->htype; S->htype = tmpb[2]; tmpb[2] = u;
 }
 
+static void field_erosion(float dt) {
+    const float em = S->erosionMult * (S->theme == THEME_LAVA ? 0.5f : 1.f);
+    for (int c = 0; c < NCELL; c++) {
+        const Cell *g = &S->g[c];
+        if (g->n < 0.08f) continue;
+        float vx = g->mx / g->n, vy = g->my / g->n, sp = sqrtf(vx * vx + vy * vy);
+        if (sp < 6.f) continue;
+        float base = K_FIELD * fminf(g->n, 2.f) * sp * dt * em;
+        int cx = (c % GW) * 2, cy = (c / GW) * 2;
+        for (int py = cy - 1; py <= cy + 2; py++) {
+            if (py < 1 || py >= MH - 1) continue;
+            for (int px = cx - 1; px <= cx + 2; px++) {
+                if (px < 1 || px >= MW - 1) continue;
+                if ((py == cy - 1 || py == cy + 2) && (px == cx - 1 || px == cx + 2)) continue;
+                int p = py * MW + px;
+                if (!S->land[p] || S->mat[p] == MAT_ROCK) continue;
+                int so = S->solid[p];
+                if (so && so != SO_TURRET) continue;
+                S->dur[p] -= base * ERODK[S->mat[p]] * (S->reinf[p] ? 0.18f : 1.f) * (so == SO_TURRET ? 0.5f : 1.f);
+                if (S->dur[p] <= 0) terrain_collapse(p);
+            }
+        }
+    }
+}
+
 void sim_step(float dt) {
     if ((stepNo++ & 31) == 0 && S->np > 2000) spatial_sort();
     par_run(ph_splat, 0);
@@ -441,6 +487,7 @@ void sim_step(float dt) {
         S->campDmg += T->campDmg;
         S->killed += T->killed;
         S->kills[90] += T->napalm;
+        S->dealt += T->dealt;
         for (int k = 0; k < T->nero; k++) {
             int p = T->ero[k].p;
             if (!S->land[p]) continue;
@@ -452,6 +499,7 @@ void sim_step(float dt) {
             if (S->solid[e->pix] == e->so && S->obj[e->pix] == e->id) obj_impact(e->so, e->id, e->pix, e->sp, e->lava);
         }
     }
+    if (stepNo & 1) field_erosion(dt * 2);
     int n = S->np, j = 0;
     float *X = S->px, *Y = S->py, *VX = S->vx, *VY = S->vy;
     for (int i = 0; i < n; i++) {

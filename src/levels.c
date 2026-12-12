@@ -1,18 +1,24 @@
 #include "game.h"
 
 const LevelInfo LEVELS[NLEVELS] = {
-    {"MEADOW CREEK", "A lazy creek. It won't stay lazy.", THEME_MEADOW, "FLASH FLOOD", "Surges are 50% bigger"},
-    {"TWIN FORKS", "The river splits around a long island.", THEME_MEADOW, "SOFT BANKS", "Erosion x3"},
-    {"HEX ISLES", "The flood comes from both sides.", THEME_MARSH, "SHORT SUPPLY", "-1 of every turret"},
-    {"CANYON RUN", "Rock walls, one long straight.", THEME_CANYON, "HEAVY WATER", "Drops have +60% HP"},
-    {"SANDBAR DELTA", "Sand banks melt like sugar.", THEME_SAND, "QUICKSAND", "Erosion x2.5, turrets -25% HP"},
+    {"MEADOW CREEK", "The lazy creek.", THEME_MEADOW, "FLASH FLOOD", "Surges are 50% bigger"},
+    {"TWIN FORKS", "A stream split by a big island. Why build there?", THEME_MEADOW, "SOFT BANKS", "Erosion x3"},
+    {"HEX ISLES", "An odd formation of hexagonal islands. Good luck.", THEME_MARSH, "SHORT SUPPLY", "-1 of every turret"},
+    {"CANYON RUN", "A lazy creek, with rocky land all around. Limited build space.", THEME_CANYON, "HEAVY WATER", "Drops have +60% HP"},
+    {"SANDBAR DELTA", "A delta made of sand, which melts away fast.", THEME_SAND, "QUICKSAND", "Erosion x2.5, turrets -25% HP"},
     {"OLD DAM", "Someone built barricades. Badly.", THEME_MEADOW, "NO MASONRY", "No bank reinforcing or walls"},
-    {"THE MIRE", "Wide, slow, everywhere at once.", THEME_MARSH, "DOWNPOUR", "Drops +40% and 25% faster"},
-    {"MAGMA VENT", "It isn't water. It burns.", THEME_LAVA, "MOLTEN CORE", "Lava has +50% HP"},
-    {"SPIRAL BASIN", "Thin walls between every ring.", THEME_CANYON, "RAPIDS", "The flood moves 40% faster"},
-    {"GLACIER MELT", "Two camps. One meltwater.", THEME_SNOW, "WHITEOUT", "Abilities are disabled"},
-    {"ARCHIPELAGO", "Islands everywhere. For now.", THEME_MARSH, "KING TIDE", "Camp HP halved"},
+    {"THE MIRE", "Like a big river, but slower. Very annoying to defend.", THEME_MARSH, "DOWNPOUR", "Drops +40% and 25% faster"},
+    {"MAGMA VENT", "forbidden kool-aid", THEME_LAVA, "MOLTEN CORE", "Lava has +50% HP"},
+    {"SPIRAL BASIN", "Funny spiral.", THEME_CANYON, "RAPIDS", "The flood moves 40% faster"},
+    {"GLACIER MELT", "Double trouble. Glacier ice turns to more water as it erodes.", THEME_SNOW, "WHITEOUT", "Abilities are disabled"},
+    {"ARCHIPELAGO", "The middle of a massive river! You'll need some long range.", THEME_MARSH, "KING TIDE", "Camp HP halved"},
     {"THE DELUGE", "Everything at once.", THEME_MEADOW, "ENDLESS RAIN", "+3 extra surges"},
+    {"SWITCHBACKS", "Hairpin turns. The flood cuts corners.", THEME_CANYON, "LANDSLIDE", "Erosion x3"},
+    {"OXBOW BEND", "A lazy meander full of old lakes.", THEME_MARSH, "HIGH WATER", "Drops +50%"},
+    {"DUNE SEA", "Braided channels in soft sand.", THEME_SAND, "SIROCCO", "The flood moves 30% faster"},
+    {"FROZEN FALLS", "Two glaciers feed one lake.", THEME_SNOW, "AVALANCHE", "Erosion x2.5, turrets -25% HP"},
+    {"CALDERA", "Lava circles the camp. Then it doesn't.", THEME_LAVA, "ERUPTION", "Lava +40% HP, +2 surges"},
+    {"THE FLOODGATE", "The reservoir is full. The dam isn't.", THEME_MEADOW, "DAM BREAK", "Surges are twice as big"},
 };
 
 typedef struct { float x, y, w; } PP;
@@ -202,7 +208,7 @@ static void g_decorate(int theme, int count) {
     }
 }
 
-static const float DURB[MAT_COUNT] = {10, 70, 30, 55, 1e9f, 42, 200, 260};
+static const float DURB[MAT_COUNT] = {10, 50, 22, 40, 1e9f, 32, 170, 220};
 
 static void g_finish(LevelRun *L) {
     S->ncamp = L->ncamps;
@@ -262,9 +268,9 @@ static void sched(LevelRun *L, int n, float d0, float g, float dur, float gap, f
 
 typedef struct { int n; float d0, g, dur, gap, hp; int camp; } SchT;
 static const SchT SCH[NLEVELS] = {
-    {6, 1000, 1.26f, 18, 7, 30, 1200},
+    {6, 1000, 1.25f, 18, 7, 30, 1700},
     {7, 1800, 1.24f, 19, 7, 30, 1500},
-    {7, 2400, 1.24f, 20, 7, 32, 1800},
+    {7, 1400, 1.21f, 20, 7, 30, 2600},
     {8, 3200, 1.23f, 20, 7, 34, 2400},
     {8, 4000, 1.23f, 21, 7, 38, 2800},
     {8, 4800, 1.22f, 21, 7, 42, 3200},
@@ -274,6 +280,12 @@ static const SchT SCH[NLEVELS] = {
     {10, 10000, 1.21f, 22, 7, 80, 5000},
     {10, 12000, 1.21f, 23, 7, 100, 5800},
     {12, 13000, 1.20f, 24, 6, 130, 7200},
+    {10, 9000, 1.21f, 22, 7, 140, 6800},
+    {10, 11000, 1.21f, 23, 7, 150, 7400},
+    {11, 11000, 1.20f, 23, 7, 160, 8000},
+    {11, 12000, 1.20f, 23, 7, 170, 8400},
+    {10, 7000, 1.20f, 24, 7, 330, 8400},
+    {13, 14000, 1.19f, 25, 6, 180, 10000},
 };
 
 static void lv_meadow(LevelRun *L) {
@@ -307,9 +319,13 @@ static void lv_hex(LevelRun *L) {
             if (x > 614 && fabsf(y - 156) < 40) continue;
             g_hex(x, y, R, MAT_GRASS);
         }
+    g_disk(320, 156, 44, MAT_GRASS, 2);
     add_src(L, 5, 156, 9, 1, 0);
     add_src(L, 634, 156, 9, -1, 0);
     add_camp(L, 320, 156, 15);
+    PP gl[] = {{262, 156, 14}, {300, 156, 14}};
+    PP gr[] = {{340, 156, 14}, {378, 156, 14}};
+    g_path(gl, 2, 1); g_path(gr, 2, 1);
 }
 static void lv_canyon(LevelRun *L) {
     g_fill(MAT_ROCK);
@@ -449,6 +465,136 @@ static void lv_deluge(LevelRun *L) {
     g_beach(MAT_SAND, 2);
 }
 
+static void lv_switch(LevelRun *L) {
+    g_fill(MAT_ROCK);
+    g_rect_noise(4, 8, 636, 304, MAT_DIRT, 5);
+    PP p[] = {{-12, 34, 20}, {300, 30, 20}, {596, 40, 20}, {604, 104, 20}, {320, 110, 20}, {40, 106, 20}, {34, 176, 20}, {320, 180, 20}, {604, 176, 20}, {600, 246, 20}, {300, 250, 20}, {86, 254, 20}};
+    g_path(p, 12, 2);
+    for (int y = 0; y < MH; y++)
+        for (int x = 0; x < MW; x++) {
+            int q = y * MW + x;
+            if (S->land[q] && S->mat[q] == MAT_DIRT && fbm(x * 0.05f, y * 0.05f, gseed + 31) > 0.6f) S->mat[q] = MAT_GRASS;
+        }
+    for (int y = 0; y < MH; y++)
+        for (int x = 0; x < MW; x++) {
+            int w = y >= 66 && y <= 76 ? 0 : y >= 137 && y <= 147 ? 1 : y >= 208 && y <= 218 ? 2 : -1;
+            if (w < 0) continue;
+            float cy = w == 0 ? 71.f : w == 1 ? 142.f : 213.f;
+            if (fabsf(y - cy) > 2.5f + (fbm(x * 0.09f, y * 0.09f, gseed + 55) - 0.5f) * 3.f) continue;
+            if (w == 0 && (x > 560 || (x > 446 && x < 456))) continue;
+            if (w == 1 && x < 82) continue;
+            if (w == 2 && (x > 560 || (x > 150 && x < 160))) continue;
+            if (S->land[y * MW + x]) g_setland(x, y, MAT_ROCK);
+        }
+    for (int y = 0; y < MH; y++)
+        for (int x = 0; x < 20; x++)
+            if (S->land[y * MW + x] && y > 50) g_setland(x, y, MAT_ROCK);
+    add_src(L, 5, 34, 9, 1, 0);
+    add_camp(L, 64, 266, 15);
+}
+static void lv_oxbow(LevelRun *L) {
+    g_fill(MAT_GRASS);
+    PP p[70];
+    int n = 0;
+    p[n++] = (PP){-12, 156, 22};
+    float ye = 156;
+    for (int i = 0; i <= 60; i++) {
+        float t = i / 60.f, x = 10 + t * 570, amp = 70 + 22 * sinf(t * 7.f);
+        ye = 156 + sinf(t * PI * 3.2f) * amp;
+        p[n++] = (PP){x, ye, 21 + 4 * sinf(t * 11.f)};
+    }
+    g_path(p, n, 3);
+    for (int k = 0; k < 3; k++) {
+        float t = (0.5f + k) / 3.2f, amp = 70 + 22 * sinf(t * 7.f), sg = sinf(t * PI * 3.2f) > 0 ? 1.f : -1.f;
+        g_disk(10 + t * 570, 156 + sg * (amp + 36), 13 + frand() * 5, MAT_BED, 4);
+        g_disk(10 + t * 570 + 46, 156 + sg * (amp - 8), 8 + frand() * 4, MAT_BED, 3);
+    }
+    for (int y = 0; y < MH; y++)
+        for (int x = 0; x < MW; x++) {
+            int q = y * MW + x;
+            if (S->land[q] && fbm(x * 0.03f, y * 0.03f, gseed + 37) > 0.62f) S->mat[q] = MAT_DIRT;
+        }
+    add_src(L, 5, 156, 9, 1, 0);
+    add_camp(L, 594, ye, 15);
+    g_beach(MAT_DIRT, 1);
+}
+static void lv_dunes(LevelRun *L) {
+    g_fill(MAT_SAND);
+    PP a[] = {{150, -12, 16}, {130, 60, 15}, {190, 130, 15}, {300, 190, 15}, {440, 250, 16}, {560, 280, 18}};
+    PP b[] = {{150, -12, 16}, {206, 70, 13}, {160, 150, 13}, {262, 232, 13}, {420, 272, 14}, {560, 284, 18}};
+    PP c[] = {{420, -12, 16}, {432, 60, 15}, {360, 122, 14}, {420, 200, 14}, {520, 242, 15}, {560, 280, 18}};
+    PP d[] = {{420, -12, 16}, {500, 80, 13}, {560, 160, 13}, {592, 230, 13}, {566, 280, 16}};
+    PP x1[] = {{190, 130, 9}, {360, 122, 9}};
+    PP x2[] = {{160, 150, 9}, {300, 190, 9}};
+    PP x3[] = {{420, 200, 9}, {560, 160, 9}};
+    g_path(a, 6, 3); g_path(b, 6, 3); g_path(c, 6, 3); g_path(d, 5, 3);
+    g_path(x1, 2, 2); g_path(x2, 2, 2); g_path(x3, 2, 2);
+    for (int k = 0; k < 7; k++) g_disk(60 + frand() * 520, 40 + frand() * 230, 7 + frand() * 9, MAT_GRASS, 3);
+    for (int k = 0; k < 6; k++) g_disk(60 + frand() * 520, 40 + frand() * 230, 4 + frand() * 6, MAT_ROCK, 3);
+    add_src(L, 150, 5, 9, 0, 1);
+    add_src(L, 420, 5, 9, 0, 1);
+    add_camp(L, 562, 282, 15);
+}
+static void lv_falls(LevelRun *L) {
+    g_fill(MAT_SNOW);
+    for (int k = 0; k < 9; k++) g_disk(30 + frand() * 580, 40 + frand() * 240, 6 + frand() * 12, MAT_ICE, 4);
+    for (int k = 0; k < 5; k++) g_disk(30 + frand() * 580, 40 + frand() * 240, 6 + frand() * 9, MAT_ROCK, 4);
+    PP a[] = {{60, -12, 22}, {90, 50, 22}, {170, 100, 22}, {268, 140, 22}};
+    PP b[] = {{580, -12, 22}, {550, 50, 22}, {470, 100, 22}, {372, 140, 22}};
+    PP o[] = {{320, 190, 24}, {296, 236, 24}, {320, 282, 24}};
+    g_path(a, 4, 3); g_path(b, 4, 3);
+    g_disk(320, 148, 52, MAT_BED, 6);
+    g_path(o, 3, 3);
+    for (int k = 0; k < 6; k++) {
+        float an = k * PI / 3 + frand() * 0.5f, r = 18 + frand() * 18;
+        g_disk(320 + cosf(an) * r * 1.2f, 148 + sinf(an) * r * 0.8f, 4 + frand() * 4, MAT_ICE, 2);
+    }
+    add_src(L, 60, 5, 9, 0.3f, 1);
+    add_src(L, 580, 5, 9, -0.3f, 1);
+    add_camp(L, 320, 284, 15);
+}
+static void lv_caldera(LevelRun *L) {
+    g_fill(MAT_BASALT);
+    for (int k = 0; k < 12; k++) {
+        float x = 30 + frand() * 580, y = 30 + frand() * 250;
+        if (sq((x - 320) / 1.6f) + sq(y - 156) < sq(125)) continue;
+        g_disk(x, y, 8 + frand() * 14, MAT_ROCK, 5);
+    }
+    PP ring[40];
+    for (int i = 0; i <= 36; i++) {
+        float an = i * 2 * PI / 36;
+        ring[i] = (PP){320 + cosf(an) * 172, 156 + sinf(an) * 104, 22};
+    }
+    g_path(ring, 37, 2);
+    PP s1[] = {{320, 52, 15}, {320, 128, 15}};
+    PP s2[] = {{320, 260, 15}, {320, 184, 15}};
+    PP in1[] = {{-12, 70, 22}, {80, 96, 22}, {148, 156, 22}};
+    PP in2[] = {{652, 244, 22}, {560, 216, 22}, {492, 156, 22}};
+    g_path(s1, 2, 2); g_path(s2, 2, 2); g_path(in1, 3, 2); g_path(in2, 3, 2);
+    add_src(L, 5, 70, 10, 1, 0.3f);
+    add_src(L, 634, 244, 10, -1, -0.3f);
+    add_camp(L, 320, 156, 15);
+}
+static void lv_gate(LevelRun *L) {
+    g_fill(MAT_GRASS);
+    g_rect_noise(14, -10, 626, 62, MAT_BED, 7);
+    g_rect_noise(14, 70, 626, 92, MAT_DIRT, 2);
+    PP s1[] = {{120, 50, 16}, {120, 108, 16}};
+    PP s2[] = {{320, 50, 16}, {320, 108, 16}};
+    PP s3[] = {{520, 50, 16}, {520, 108, 16}};
+    PP l[] = {{120, 100, 22}, {96, 170, 22}, {180, 240, 22}, {300, 282, 22}};
+    PP c[] = {{320, 100, 20}, {352, 168, 20}, {296, 222, 20}, {320, 272, 22}};
+    PP r[] = {{520, 100, 22}, {560, 170, 22}, {460, 240, 22}, {344, 282, 22}};
+    g_path(s1, 2, 1); g_path(s2, 2, 1); g_path(s3, 2, 1);
+    g_path(l, 4, 3); g_path(c, 4, 3); g_path(r, 4, 3);
+    for (int k = 0; k < 6; k++) g_disk(40 + frand() * 560, 120 + frand() * 160, 5 + frand() * 8, MAT_ROCK, 3);
+    add_src(L, 100, 5, 10, 0, 1);
+    add_src(L, 320, 5, 10, 0, 1);
+    add_src(L, 540, 5, 10, 0, 1);
+    add_camp(L, 320, 286, 16);
+    g_beach(MAT_SAND, 2);
+}
+
 void level_generate(int level, int mode, LevelRun *L) {
     memset(L, 0, sizeof *L);
     L->level = level;
@@ -471,16 +617,23 @@ void level_generate(int level, int mode, LevelRun *L) {
     case 8: lv_spiral(L); break;
     case 9: lv_glacier(L); break;
     case 10: lv_archi(L); break;
+    case 12: lv_switch(L); break;
+    case 13: lv_oxbow(L); break;
+    case 14: lv_dunes(L); break;
+    case 15: lv_falls(L); break;
+    case 16: lv_caldera(L); break;
+    case 17: lv_gate(L); break;
     default: lv_deluge(L); break;
     }
     g_finish(L);
     rng_seed(777u + (uint32_t)level * 31u);
-    g_decorate(S->theme, level == 3 || level == 8 ? 260 : 420);
+    g_decorate(S->theme, level == 3 || level == 8 || level == 12 ? 260 : 420);
     const SchT *sc = &SCH[level];
-    int type = level == 7 ? PT_LAVA : PT_WATER;
+    int type = LEVELS[level].theme == THEME_LAVA ? PT_LAVA : PT_WATER;
     int n = sc->n;
     float gap = sc->gap, d0 = sc->d0;
     if (mode == MODE_CHALLENGE && level == 11) n += 3;
+    if (mode == MODE_CHALLENGE && level == 16) n += 2;
     if (mode == MODE_HORDE) gap *= 0.5f;
     sched(L, n, d0, sc->g, sc->dur, gap, sc->hp, type);
     L->campHPMax = (float)sc->camp;
@@ -494,7 +647,7 @@ void level_generate(int level, int mode, LevelRun *L) {
             L->surges[i].srcMask = (uint8_t)m;
         }
     if (mode == MODE_HORDE) {
-        L->dropMult = 2.5f; L->hpMult = 0.75f; L->campHPMax *= 1.6f;
+        L->dropMult = 2.5f; L->hpMult = 1.f; L->campHPMax *= 1.6f;
     } else if (mode == MODE_CHALLENGE) {
         switch (level) {
         case 0: L->dropMult = 1.5f; break;
@@ -508,14 +661,22 @@ void level_generate(int level, int mode, LevelRun *L) {
         case 8: S->speedMult = 1.4f; break;
         case 9: L->noAbilities = 1; break;
         case 10: L->campHPMax *= 0.5f; break;
+        case 12: S->erosionMult = 3.f; break;
+        case 13: L->dropMult = 1.5f; break;
+        case 14: S->speedMult = 1.3f; break;
+        case 15: S->erosionMult = 2.5f; L->turretHPMult = 0.75f; break;
+        case 16: L->hpMult = 1.4f; break;
+        case 17: L->dropMult = 2.f; break;
         default: break;
         }
     }
     L->campHPMax *= ST.campHP;
     L->campHP = L->campHPMax;
-    double tot = 0;
-    for (int i = 0; i < L->nsurges; i++) tot += L->surges[i].drops * L->dropMult;
+    double tot = 0, thp = 0;
+    for (int i = 0; i < L->nsurges; i++) { tot += L->surges[i].drops * L->dropMult; thp += L->surges[i].drops * L->dropMult * L->surges[i].hp * L->hpMult; }
     L->totalDrops = tot;
+    L->totalHP = thp;
+    S->meltHP = tot > 0 ? (float)(thp / tot) * 0.8f : 10.f;
     Surge *last = &L->surges[L->nsurges - 1];
     L->endT = last->t0 + last->dur;
 }

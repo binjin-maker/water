@@ -15,11 +15,15 @@ Rename `FloodlineTD.ex_` to `FloodlineTD.exe` after downloading, then run it. It
 - **The flood is a physics sim.** Every speck of blue is a drop with its own HP. Water flows downhill, pools behind obstacles, overflows banks and spills through any gap.
 - **Erosion.** Water eats the banks. Channels widen, islands shrink, and a turret on a crumbling bank falls in. Turrets the flood swallows drown.
 - **7 turrets, 2 builds each:** Repeater, Scorcher, Arc Coil, Lance, Gust, Howitzer, Singularity. Their models change as you upgrade them: armor plating, heat sinks, antennas, hotter weapons and gold trim at mastery.
+- **Reloads.** The Repeater, Lance and Howitzer fire in bursts, then reload (the little yellow bar). QUICK RELOAD in the skill tree and field upgrades speed it up. Idle guns top up between surges.
+- **On Field Upgrades:** a skill tree unlock that turns the damage you deal to water into a currency. Select a turret and press U to buy one of its 5 temporary levels (bronze, silver, gold, cyan, magenta). Each level adds damage, fire rate, HP and reload speed, and visibly rebuilds the turret: new trim, plated legs, armor pods, a recolored weapon and finally a full plasma paint job with an aura.
+- **Turret previews:** hover a turret card (or any turret node in the skill tree) to see its live stats with your upgrade bonuses and a little sim of it fighting a stream of water.
+- **Geysers** mark where the flood comes from. They bubble before the level starts, rumble before each surge and erupt while it pours.
 - **4 abilities:** Meteor, Ice Dam, Skybolt, Backwash.
 - **Bank reinforcement:** stone-line a riverbank so it barely erodes. It protects turret ground but can't block the flood.
 - **Wood walls:** unlocked with CARPENTRY in the skill tree. They block and steer water, but they're weak and the flood breaks them.
-- **172 upgrades** in a skill tree, paid in three currencies: Scrap (every drop destroyed), Seals (first clears) and Stars (perfect clears and lifetime milestones). Mastery nodes never cap.
-- **12 levels**, each with a Challenge and a Horde mode: Meadow Creek, Twin Forks, Hex Isles, Canyon Run, Sandbar Delta, Old Dam, The Mire, Magma Vent (lava), Spiral Basin, Glacier Melt (two camps), Archipelago, The Deluge.
+- **179 upgrades** in a skill tree, paid in three currencies: Scrap (every drop destroyed), Seals (first clears) and Stars (perfect clears and lifetime milestones). Mastery nodes never cap.
+- **18 levels**, each with a Challenge and a Horde mode (Horde is 2.5x the drops at full strength): Meadow Creek, Twin Forks, Hex Isles, Canyon Run, Sandbar Delta, Old Dam, The Mire, Magma Vent (lava), Spiral Basin, Glacier Melt (two camps, the ice melts into more water), Archipelago, The Deluge, Switchbacks, Oxbow Bend, Dune Sea, Frozen Falls, Caldera (lava) and The Floodgate.
 
 ## Controls
 
@@ -37,6 +41,7 @@ Rename `FloodlineTD.ex_` to `FloodlineTD.exe` after downloading, then run it. It
 | Right-drag / arrows | Pan |
 | Right click / Esc | Cancel |
 | M / X | Move / remove the selected turret |
+| U | Field upgrade the selected turret (needs ON FIELD UPGRADES) |
 | F11 | Fullscreen |
 
 ## Building
@@ -47,4 +52,4 @@ Saves live in `%APPDATA%\Floodline\save.txt`. Settings has a WIPE SAVE DATA butt
 
 ## Music
 
-Music by [Komiku](https://freemusicarchive.org/music/Komiku/), released under CC0 1.0: tracks from *Helice Awesome Dance Adventure !!* (menu, and the chill/fight versions of Road 1, Road 3, Road 4 and Cliff Road, which crossfade as the flood surges) and the win/lose jingles from *Incredible Kart Game*.
+Music by [Komiku](https://freemusicarchive.org/music/Komiku/), released under CC0 1.0: tracks from *Helice Awesome Dance Adventure !!* (menu; the chill/fight versions of Road 1, Road 3, Road 4 and Cliff Road, which crossfade as the flood surges; The Test, To fight a spell by dancing, Pop City and Dance with two or more, which play muffled between surges and open up when one hits) and the win/lose jingles from *Incredible Kart Game*.

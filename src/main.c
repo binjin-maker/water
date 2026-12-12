@@ -45,7 +45,6 @@ static float wheel;
 static float scaleS = 2, offX, offY;
 static char toast[96];
 static float toastT;
-static char devBuf[8];
 
 static float camZ = 1, camX = MW / 2.f, camY = MH / 2.f;
 static int panDrag, rMoved;
@@ -55,6 +54,9 @@ static float shakeX, shakeY;
 static int tool, toolType, toolBuild, aimTurret = -1, selTurret = -1, abSel, wallStage, freeWall;
 static int pendX, pendY;
 static float carryHP = -1;
+static int carryFlv;
+#define PV_W 216
+static void turret_card_panel(int t, int b, int x, int y, int alignBottom);
 static int wx0, wy0;
 static int paused, pauseMenu, settingsOpen, helpOpen, resultsDone;
 static int speedIdx;
@@ -63,7 +65,7 @@ static float simAcc;
 static float rwScrap;
 static int rwSeal, rwStar, rwMile;
 static int prevSurge = -1;
-static int selLevel = -1, selMode;
+static int selLevel = -1, selMode, levPage;
 static float treeX = 0, treeY = 0;
 static int treeDrag;
 static float dragSX, dragSY;
@@ -333,8 +335,20 @@ static uint32_t wall_color(int p, int so, int x, int y) {
             r = (int)(r * a + (t & 255) * (1 - a)); g = (int)(g * a + (t >> 8 & 255) * (1 - a)); b = (int)(b * a + (t >> 16 & 255) * (1 - a));
         }
     }
-    if (w && w->hitT > 0) { r += 40; g += 40; b += 40; }
-    if (w && w->hpMax > 0 && w->hp < w->hpMax * 0.35f && (hh & 7) == 0) { r -= 40; g -= 40; b -= 40; }
+    float dmg = (w && w->hpMax > 0) ? clampf(1.f - w->hp / w->hpMax, 0, 1) : 0;
+    if (dmg > 0.12f) {
+        float j = (float)((hh >> 4) & 3) * 0.3f;
+        float c1 = fabsf(fmodf(x * 0.61f + y * 0.37f + (float)(id * 7 % 13) + j, 7.f) - 3.5f);
+        float c2 = fabsf(fmodf(x * 0.29f - y * 0.71f + 200.f + (float)(id * 3 % 11) + j, 9.f) - 4.5f);
+        float thr = (dmg - 0.12f) * 1.3f;
+        int crack = c1 < thr * 0.8f || (dmg > 0.45f && c2 < (thr - 0.42f) * 0.8f);
+        int hole = dmg > 0.62f && (int)(hh % 100) < (int)((dmg - 0.62f) * 110);
+        float dk = 1.f - dmg * 0.28f;
+        if (so == SO_BARR) { r = (int)(r * dk * 0.94f + 6 * dmg); g = (int)(g * dk * 0.94f + 4 * dmg); b = (int)(b * dk); }
+        else { r = (int)(r * dk); g = (int)(g * dk); b = (int)(b * dk); }
+        if (crack) { r = r * 45 / 100; g = g * 45 / 100; b = b * 50 / 100; }
+        if (hole) { r = 26; g = 22; b = 24; }
+    }
     return PK(r, g, b);
 }
 
@@ -401,6 +415,8 @@ static void compose(void) {
     const Cell *gg = S->g;
     int fno = frameNo;
     water_field();
+    for (int c = 0; c < NCELL; c++)
+        if (S->mud[c]) S->mud[c] = (uint8_t)(S->mud[c] * 63 / 64);
     for (int y = 0; y < MH; y++)
         for (int x = 0; x < MW; x++) {
             int p = y * MW + x;
@@ -450,6 +466,10 @@ static void compose(void) {
                     }
                 }
             }
+            if (!lava && S->mud[ci] > 6) {
+                float mk = S->mud[ci] / 255.f * 0.65f;
+                wr = lerpf(wr, 128 + (hh & 15), mk); wg = lerpf(wg, 100 + (hh & 15), mk); wb = lerpf(wb, 66 + (hh & 7), mk);
+            }
             int hv = S->cheat[ci];
             if (hv > 8) {
                 float k = hv / 255.f, hr, hg, hb;
@@ -471,6 +491,18 @@ static void compose(void) {
 static Texture2D sprAtlas, iconAtlas;
 static int sprCols, angIdx[MAXTUR];
 static Color sprTint = {255, 255, 255, 255};
+#define TIER_I(lv, s) (SPR_NPAL + ((lv) - 1) * 4 + (s))
+#define PALX_N (SPR_NPAL + 20)
+static uint8_t PALX[PALX_N][3];
+static const uint8_t TIERC[5][4][3] = {
+    {{248, 190, 116}, {206, 128, 54}, {140, 78, 30}, {84, 44, 16}},
+    {{252, 253, 255}, {204, 212, 230}, {130, 140, 164}, {74, 80, 102}},
+    {{255, 242, 150}, {246, 196, 58}, {178, 124, 24}, {104, 68, 12}},
+    {{212, 252, 255}, {74, 218, 250}, {22, 136, 196}, {10, 70, 122}},
+    {{255, 204, 255}, {234, 94, 252}, {152, 40, 186}, {82, 16, 110}},
+};
+static Color tier_col(int lv, int s) { const uint8_t *c = TIERC[lv - 1][s]; return (Color){c[0], c[1], c[2], 255}; }
+static int composeFlv;
 
 static void spr_decode(const char *const *rows, uint8_t *out) {
     for (int y = 0; y < SPR_N; y++)
@@ -624,6 +656,101 @@ static void ft_power(int t, int lvl) {
     if (yb > FC + 1) fgset(x, yb - 1, ACC[t]);
 }
 
+static void ft_field_shape(int t, int lv) {
+    uint8_t H = TIER_I(lv, 0), B = TIER_I(lv, 1), D = TIER_I(lv, 2), K = TIER_I(lv, 3);
+    if (disc_type(t)) {
+        float r0 = t == TT_ARC ? 7.6f : 5.4f, r1 = t == TT_ARC ? 9.1f : 6.9f;
+        for (int y = 0; y < SPR_N; y++)
+            for (int x = 0; x < SPR_N; x++) {
+                float dx = x - FC + 0.f, dy = y - FC + 0.f, d = sqrtf(dx * dx + dy * dy);
+                if (d < r0 || d > r1 || !c_body(fgget(x, y))) continue;
+                fgset(x, y, dy < -1.5f ? H : dy > 1.5f ? D : B);
+            }
+    } else {
+        for (int x = 3; x <= 12; x++) {
+            int yt = 0, yb = SPR_N - 1, e = x == 3 || x == 12;
+            while (yt < FC && !c_body(fgget(x, yt))) yt++;
+            while (yb > FC && !c_body(fgget(x, yb))) yb--;
+            if (yt < FC - 1) fgset(x, yt, e ? B : H);
+            if (yb > FC + 1) fgset(x, yb, e ? K : D);
+        }
+    }
+    if (lv < 2) return;
+    if (disc_type(t)) {
+        float rr = t == TT_ARC ? 8.3f : 6.1f;
+        for (int k = 0; k < 8; k++) {
+            float a = k * PI / 4 + PI / 8;
+            int x = (int)lroundf(FC + cosf(a) * rr), y = (int)lroundf(FC + sinf(a) * rr);
+            if (c_body(fgget(x, y))) fgset(x, y, k < 4 ? B : H);
+        }
+    } else {
+        for (int x = 4; x <= 11; x += 7) {
+            int yt = 0, yb = SPR_N - 1;
+            while (yt < FC && !c_body(fgget(x, yt))) yt++;
+            while (yb > FC && !c_body(fgget(x, yb))) yb--;
+            if (yt < FC - 2) fgset(x, yt + 1, H);
+            if (yb > FC + 2) fgset(x, yb - 1, B);
+        }
+    }
+    if (lv < 3 || t == TT_ARC) return;
+    int yt = 0, yb = SPR_N - 1;
+    while (yt < FC && !c_body(fgget(FC, yt))) yt++;
+    while (yb > FC && !c_body(fgget(FC, yb))) yb--;
+    for (int x = FC - 3; x <= FC + 3; x++) {
+        int e = x == FC - 3 || x == FC + 3, m = abs(x - FC) <= 1;
+        if (yt >= 3) { fgset(x, yt - 2, e ? B : H); fgset(x, yt - 1, e ? D : m ? H : B); }
+        if (yb <= SPR_N - 4) { fgset(x, yb + 1, e ? D : m ? H : B); fgset(x, yb + 2, e ? K : D); }
+    }
+    if (yt >= 3) fgset(FC, yt - 1, lv >= 5 ? SPR_I_PUW : SPR_I_EW);
+    if (yb <= SPR_N - 4) fgset(FC, yb + 1, lv >= 5 ? SPR_I_PUW : SPR_I_EW);
+    if (lv < 4) return;
+    for (int y = FC - 2; y <= FC + 2; y++) {
+        int bx = 0;
+        while (bx < FC && !c_body(fgget(bx, y))) bx++;
+        if (bx >= 2 && bx < FC) fgset(bx - 1, y, ((y - FC) & 1) ? D : (y == FC ? H : B));
+    }
+}
+
+static void ft_field_color(int t, int lv) {
+    uint8_t H = TIER_I(lv, 0), B = TIER_I(lv, 1), D = TIER_I(lv, 2), K = TIER_I(lv, 3);
+    if (lv >= 2) {
+        fg_remap(SPR_I_LEG, D); fg_remap(SPR_I_BRLEG, D);
+        fg_remap(SPR_I_LEGT, H); fg_remap(SPR_I_BRLEGT, H); fg_remap(SPR_I_GOLD, H);
+    }
+    if (lv >= 3 && t == TT_ARC) { fg_remap(SPR_I_EB, B); fg_remap(SPR_I_EW, H); fg_remap(SPR_I_EY, H); }
+    if (lv >= 4) {
+        switch (t) {
+        case TT_REPEATER:
+            for (int y = 0; y < SPR_N; y++)
+                for (int x = 12; x < SPR_N; x++) {
+                    uint8_t q = fgget(x, y);
+                    if (q == SPR_I_STEEL) fgset(x, y, B); else if (q == SPR_I_STEELD) fgset(x, y, D); else if (q == SPR_I_STEELK) fgset(x, y, K);
+                }
+            fg_remap(SPR_I_RED, B); fg_remap(SPR_I_REDH, H); fg_remap(SPR_I_REDW, SPR_I_EW);
+            break;
+        case TT_SCORCHER: fg_remap(SPR_I_F1, K); fg_remap(SPR_I_F2, D); fg_remap(SPR_I_F3, B); fg_remap(SPR_I_F4, H); fg_remap(SPR_I_STEEL, B); fg_remap(SPR_I_STEELD, D); break;
+        case TT_ARC: fg_remap(SPR_I_CU, B); fg_remap(SPR_I_CUH, H); fg_remap(SPR_I_CUD, D); break;
+        case TT_LANCE: fg_remap(SPR_I_RED, B); fg_remap(SPR_I_REDH, H); fg_remap(SPR_I_REDD, D); fg_remap(SPR_I_REDW, SPR_I_EW); fg_remap(SPR_I_PK, B); fg_remap(SPR_I_PKH, H); break;
+        case TT_GUST: fg_remap(SPR_I_WB, B); fg_remap(SPR_I_WB2, D); fg_remap(SPR_I_WB3, H); break;
+        case TT_HOWITZER:
+            for (int y = 0; y < SPR_N; y++)
+                for (int x = 0; x < SPR_N; x++) {
+                    if (sq(x - 11.f) + sq(y - (float)FC) > 4.9f * 4.9f) continue;
+                    uint8_t q = fgget(x, y);
+                    if (q == SPR_I_MBH || q == SPR_I_STEEL || q == SPR_I_GOLDH) fgset(x, y, H); else if (q == SPR_I_MB) fgset(x, y, B); else if (q == SPR_I_MBD) fgset(x, y, D);
+                }
+            break;
+        case TT_SINGULARITY: fg_remap(SPR_I_PU, B); fg_remap(SPR_I_PUH, H); fg_remap(SPR_I_PUD, D); break;
+        }
+    }
+    if (lv >= 5) {
+        fg_remap(SPR_I_NAVYH, H); fg_remap(SPR_I_NAVYM, B); fg_remap(SPR_I_NAVY, D); fg_remap(SPR_I_NAVYD, K);
+        fg_remap(SPR_I_BRASSH, H); fg_remap(SPR_I_BRASS, B); fg_remap(SPR_I_BRASSD, D); fg_remap(SPR_I_BRASSO, K);
+        fg_remap(SPR_I_MBH, H); fg_remap(SPR_I_MB, B); fg_remap(SPR_I_MBD, D); fg_remap(SPR_I_MBO, K);
+        fg_remap(SPR_I_GOLDH, H); fg_remap(SPR_I_GOLDD, K);
+    }
+}
+
 static void ft_mastery(void) {
     fg_remap(SPR_I_NAVYH, SPR_I_GOLDH);
     fg_remap(SPR_I_BRASSH, SPR_I_GOLDH);
@@ -640,8 +767,10 @@ static void spr_compose(int t, int b, int f, int legs) {
     if (v[0]) ft_armor(t, v[0]);
     if (v[2]) ft_speed(t, v[2]);
     if (v[3]) ft_range(t, v[3]);
+    if (composeFlv) ft_field_shape(t, composeFlv);
     fg_outline();
     if (v[4]) ft_mastery();
+    if (composeFlv) ft_field_color(t, composeFlv);
 }
 
 static int nrank(const char *pre, const char *suf) {
@@ -663,41 +792,83 @@ static void vis_compute(int t, int v[5]) {
     v[4] = nrank(TK[t], "_mast") > 0;
 }
 
-static void spr_build_type(int t) {
+static uint8_t b8[64 * SPR_N * SPR_N];
+static void spr_up8(void) {
+    static uint8_t b2[4 * SPR_N * SPR_N], b4[16 * SPR_N * SPR_N];
+    scale2x(fg, SPR_N, SPR_N, b2);
+    scale2x(b2, SPR_N * 2, SPR_N * 2, b4);
+    scale2x(b4, SPR_N * 4, SPR_N * 4, b8);
+}
+static void spr_rot(Color *dst, int stride, int ox, int oy, int k) {
     const int S8 = SPR_N * 8;
+    double an = k * 2 * 3.14159265358979 / SPR_ANG, ca = cos(an), sa = sin(an);
+    for (int dy = -SPR_R; dy <= SPR_R; dy++)
+        for (int dx = -SPR_R; dx <= SPR_R; dx++) {
+            double sx = dx * ca + dy * sa, sy = -dx * sa + dy * ca;
+            int u = (int)floor((sx + SPR_N / 2 + 0.5) * 8), v = (int)floor((sy + SPR_N / 2 + 0.5) * 8);
+            uint8_t q = (u < 0 || v < 0 || u >= S8 || v >= S8) ? 0 : b8[v * S8 + u];
+            dst[(oy + dy + SPR_R) * stride + ox + dx + SPR_R] = q ? (Color){PALX[q][0], PALX[q][1], PALX[q][2], 255} : BLANK;
+        }
+}
+
+static void spr_build_type(int t) {
     Color *ap = sprImg.data, *ip = iconImg.data;
-    static uint8_t b2[4 * SPR_N * SPR_N], b4[16 * SPR_N * SPR_N], b8[64 * SPR_N * SPR_N];
     for (int b = 0; b < 3; b++)
         for (int f = 0; f < SPR_FR; f++) {
             spr_compose(t, b, f, 1);
-            scale2x(fg, SPR_N, SPR_N, b2);
-            scale2x(b2, SPR_N * 2, SPR_N * 2, b4);
-            scale2x(b4, SPR_N * 4, SPR_N * 4, b8);
+            spr_up8();
             for (int k = 0; k < SPR_ANG; k++) {
-                double an = k * 2 * 3.14159265358979 / SPR_ANG, ca = cos(an), sa = sin(an);
-                int ci = ((t * 3 + b) * SPR_FR + f) * SPR_ANG + k, ox = ci % sprCols * SPR_CELL, oy = ci / sprCols * SPR_CELL;
-                for (int dy = -SPR_R; dy <= SPR_R; dy++)
-                    for (int dx = -SPR_R; dx <= SPR_R; dx++) {
-                        double sx = dx * ca + dy * sa, sy = -dx * sa + dy * ca;
-                        int u = (int)floor((sx + SPR_N / 2 + 0.5) * 8), v = (int)floor((sy + SPR_N / 2 + 0.5) * 8);
-                        uint8_t q = (u < 0 || v < 0 || u >= S8 || v >= S8) ? 0 : b8[v * S8 + u];
-                        ap[(oy + dy + SPR_R) * sprImg.width + ox + dx + SPR_R] = q ? (Color){SPR_PAL[q][0], SPR_PAL[q][1], SPR_PAL[q][2], 255} : BLANK;
-                    }
+                int ci = ((t * 3 + b) * SPR_FR + f) * SPR_ANG + k;
+                spr_rot(ap, sprImg.width, ci % sprCols * SPR_CELL, ci / sprCols * SPR_CELL, k);
             }
             spr_compose(t, b, f, 0);
             int ii = ((t * 3 + b) * SPR_FR + f) * SPR_N;
             for (int y = 0; y < SPR_N; y++)
                 for (int x = 0; x < SPR_N; x++) {
                     uint8_t q = fg[y * SPR_N + x];
-                    ip[y * iconImg.width + ii + x] = q ? (Color){SPR_PAL[q][0], SPR_PAL[q][1], SPR_PAL[q][2], 255} : BLANK;
+                    ip[y * iconImg.width + ii + x] = q ? (Color){PALX[q][0], PALX[q][1], PALX[q][2], 255} : BLANK;
                 }
         }
+}
+
+#define FV_SLOTS 24
+#define FV_W (16 * SPR_CELL)
+static Texture2D fvAtlas;
+static int fvKey[FV_SLOTS], fvStamp[FV_SLOTS], fvClock;
+static Color fvBuf[FV_W * FV_W];
+static void fv_reset(void) { memset(fvKey, 0, sizeof fvKey); memset(fvStamp, 0, sizeof fvStamp); }
+static int fv_get(int t, int b, int lv) {
+    int key = 1 + t * 64 + b * 8 + lv, s = 0;
+    for (int i = 0; i < FV_SLOTS; i++)
+        if (fvKey[i] == key) { fvStamp[i] = ++fvClock; return i; }
+    for (int i = 1; i < FV_SLOTS; i++)
+        if (fvStamp[i] < fvStamp[s]) s = i;
+    composeFlv = lv;
+    for (int f = 0; f < SPR_FR; f++) {
+        spr_compose(t, b, f, 1);
+        spr_up8();
+        for (int k = 0; k < SPR_ANG; k++) {
+            int c = f * SPR_ANG + k;
+            spr_rot(fvBuf, FV_W, c % 16 * SPR_CELL, c / 16 * SPR_CELL, k);
+        }
+    }
+    composeFlv = 0;
+    UpdateTextureRec(fvAtlas, (Rectangle){(float)(s % 4 * FV_W), (float)(s / 4 * FV_W), FV_W, FV_W}, fvBuf);
+    fvKey[s] = key; fvStamp[s] = ++fvClock;
+    return s;
 }
 
 static int vis_sig(const int v[5]) { return v[0] | v[1] << 2 | v[2] << 4 | v[3] << 6 | v[4] << 8; }
 
 static void spr_build(void) {
     const int total = TT_COUNT * 3 * SPR_FR * SPR_ANG;
+    memcpy(PALX, SPR_PAL, sizeof SPR_PAL);
+    for (int l = 0; l < 5; l++)
+        for (int s = 0; s < 4; s++) memcpy(PALX[SPR_NPAL + l * 4 + s], TIERC[l][s], 3);
+    Image fvi = GenImageColor(4 * FV_W, (FV_SLOTS / 4) * FV_W, BLANK);
+    fvAtlas = LoadTextureFromImage(fvi);
+    UnloadImage(fvi);
+    SetTextureFilter(fvAtlas, TEXTURE_FILTER_POINT);
     sprCols = 2048 / SPR_CELL;
     sprImg = GenImageColor(sprCols * SPR_CELL, (total + sprCols - 1) / sprCols * SPR_CELL, BLANK);
     iconImg = GenImageColor(TT_COUNT * 3 * SPR_FR * SPR_N, SPR_N, BLANK);
@@ -723,6 +894,7 @@ static void spr_refresh(void) {
         changed = 1;
     }
     if (!changed) return;
+    fv_reset();
     UpdateTexture(sprAtlas, sprImg.data);
     UpdateTexture(iconAtlas, iconImg.data);
 }
@@ -750,6 +922,13 @@ static void turret_blit(int type, int build, int fr, int k, int ix, int iy, floa
     alpha = clampf(alpha, 0, 1);
     DrawTextureRec(sprAtlas, src, (Vector2){(float)(ix - SPR_R + 1), (float)(iy - SPR_R + 1)}, (Color){0, 0, 0, (unsigned char)(80 * alpha)});
     DrawTextureRec(sprAtlas, src, (Vector2){(float)(ix - SPR_R), (float)(iy - SPR_R)}, CA(sprTint, alpha));
+}
+static void turret_blit_fv(int type, int build, int lv, int fr, int k, int ix, int iy, float alpha) {
+    int s = fv_get(type, build, lv), c = fr * SPR_ANG + k;
+    Rectangle src = {(float)(s % 4 * FV_W + c % 16 * SPR_CELL), (float)(s / 4 * FV_W + c / 16 * SPR_CELL), SPR_CELL, SPR_CELL};
+    alpha = clampf(alpha, 0, 1);
+    DrawTextureRec(fvAtlas, src, (Vector2){(float)(ix - SPR_R + 1), (float)(iy - SPR_R + 1)}, (Color){0, 0, 0, (unsigned char)(90 * alpha)});
+    DrawTextureRec(fvAtlas, src, (Vector2){(float)(ix - SPR_R), (float)(iy - SPR_R)}, CA(sprTint, alpha));
 }
 
 static void draw_turret(int type, int build, float x, float y, float ang, float spin, float alpha, int firing, int legs) {
@@ -869,6 +1048,189 @@ static void cam_clamp(void) {
     camY = roundf(camY * camZ) / camZ;
 }
 
+static void field_aura(const Turret *t, int i, int ix, int iy) {
+    Color c = tier_col(t->flv, 1);
+    float p = 0.5f + 0.5f * sinf((float)T * 3.f + i * 1.7f), lv = (float)(t->flv - 3);
+    BeginBlendMode(BLEND_ADDITIVE);
+    DrawCircleGradient(ix, iy, 12.f + lv * 2.f + p * 2.f, CA(c, 0.2f + 0.08f * lv + 0.1f * p), CA(c, 0));
+    EndBlendMode();
+}
+
+static void field_extras(const Turret *t, int i, int ix, int iy) {
+    if (t->flv >= 4) {
+        Color c = tier_col(t->flv, 0), g = tier_col(t->flv, 1);
+        int n = t->flv == 5 ? 3 : 2;
+        BeginBlendMode(BLEND_ADDITIVE);
+        for (int k = 0; k < n; k++) {
+            float a = (float)T * 2.4f + i + k * 2 * PI / n, r = 12.f;
+            float x = ix + 0.5f + cosf(a) * r, y = iy + 0.5f + sinf(a) * r * 0.7f;
+            DrawCircleGradient((int)x, (int)y, 3.5f, CA(g, 0.55f), CA(g, 0));
+            for (int j = 1; j <= 3; j++) {
+                float a2 = a - j * 0.2f;
+                R((int)(ix + 0.5f + cosf(a2) * r), (int)(iy + 0.5f + sinf(a2) * r * 0.7f), 1, 1, CA(g, 0.6f - j * 0.15f));
+            }
+            R((int)x, (int)y, 1, 1, c);
+        }
+        EndBlendMode();
+    }
+    int w = t->flv * 3 - 1, x0 = ix - w / 2;
+    R(x0 - 1, iy + 12, w + 2, 4, (Color){10, 12, 22, 200});
+    for (int k = 0; k < t->flv; k++) {
+        R(x0 + k * 3, iy + 13, 2, 1, tier_col(t->flv, 0));
+        R(x0 + k * 3, iy + 14, 2, 1, tier_col(t->flv, 2));
+    }
+}
+
+static void muzzle_flash(const Turret *t, int ix, int iy) {
+    if (t->flashT <= 0) return;
+    float ca = cosf(t->ang), sa = sinf(t->ang);
+    BeginBlendMode(BLEND_ADDITIVE);
+    switch (t->type) {
+    case TT_REPEATER: {
+        float k = clampf(t->flashT / 0.06f, 0, 1), d = 10.5f, L;
+        float x = t->x + ca * d, y = t->y + sa * d;
+        int wide = t->s3 > 0;
+        DrawCircleGradient((int)x, (int)y, 3.5f + 2.5f * k + (wide ? 2.f : 0.f), (Color){255, 214, 110, (unsigned char)(210 * k)}, (Color){255, 120, 30, 0});
+        L = 3.f + 4.f * k + (wide ? 1.5f : 0.f);
+        if (wide) {
+            Vector2 a = {x, y}, b = {x + cosf(t->ang - 0.5f) * L, y + sinf(t->ang - 0.5f) * L}, c = {x + cosf(t->ang + 0.5f) * L, y + sinf(t->ang + 0.5f) * L};
+            Color fc = {255, 200, 90, (unsigned char)(150 * k)};
+            DrawTriangle(a, b, c, fc);
+            DrawTriangle(a, c, b, fc);
+        }
+        DrawLineEx((Vector2){x, y}, (Vector2){x + ca * L, y + sa * L}, 1.5f, (Color){255, 250, 220, (unsigned char)(255 * k)});
+        DrawLineEx((Vector2){x - sa * 2.5f, y + ca * 2.5f}, (Vector2){x + sa * 2.5f, y - ca * 2.5f}, 1.f, (Color){255, 226, 150, (unsigned char)(200 * k)});
+        R((int)x, (int)y, 1, 1, (Color){255, 255, 240, (unsigned char)(255 * k)});
+        break;
+    }
+    case TT_LANCE: {
+        float k = clampf(t->flashT / 0.1f, 0, 1), d = 9.5f;
+        float x = t->x + ca * d, y = t->y + sa * d;
+        Color c = t->s3 < 0 ? (Color){255, 110, 230, 255} : (Color){255, 74, 60, 255};
+        DrawCircleGradient((int)x, (int)y, 4.f + 5.f * k, CA(c, 0.85f * k), CA(c, 0));
+        DrawLineEx((Vector2){x - sa * 8 * k, y + ca * 8 * k}, (Vector2){x + sa * 8 * k, y - ca * 8 * k}, 1.f, CA((Color){255, 226, 226, 255}, k));
+        DrawLineEx((Vector2){x, y}, (Vector2){x + ca * 6 * k, y + sa * 6 * k}, 1.f, CA((Color){255, 226, 226, 255}, k));
+        DrawCircleLines((int)x, (int)y, 2.f + (1 - k) * 6.f, CA(c, 0.8f * k));
+        R((int)x - 1, (int)y - 1, 2, 2, CA(WHITE, k));
+        break;
+    }
+    case TT_HOWITZER: {
+        float k = clampf(t->flashT / 0.14f, 0, 1);
+        float x = t->x + ca * 2.f, y = t->y + sa * 2.f;
+        DrawCircleGradient((int)x, (int)y, 4.f + 5.f * k, (Color){255, 196, 100, (unsigned char)(170 * k)}, (Color){255, 90, 20, 0});
+        DrawCircle((int)x, (int)y, 0.8f + 1.6f * k, CA((Color){255, 250, 222, 255}, 0.9f * k));
+        for (int j = 0; j < 8; j++) {
+            float a = j * PI / 4 + 0.39f, r0 = 4.f + (1 - k) * 4.f, r1 = r0 + 1.5f + 3.f * k;
+            DrawLineEx((Vector2){x + cosf(a) * r0, y + sinf(a) * r0}, (Vector2){x + cosf(a) * r1, y + sinf(a) * r1}, 1.f, CA((Color){255, 226, 140, 255}, k));
+        }
+        DrawCircleLines((int)x, (int)y, 4.f + (1 - k) * 10.f, CA((Color){255, 230, 170, 255}, 0.6f * k));
+        break;
+    }
+    case TT_ARC: {
+        float k = clampf(t->flashT / 0.08f, 0, 1);
+        DrawCircleGradient(ix, iy - 3, 4.f + 3.f * k, CA((Color){140, 214, 255, 255}, 0.45f * k), CA((Color){140, 214, 255, 255}, 0));
+        break;
+    }
+    }
+    EndBlendMode();
+}
+
+static void draw_geysers(void) {
+    LevelRun *L = &G.L;
+    for (int k = 0; k < L->nsrc; k++) {
+        Source *so = &L->src[k];
+        float off = (so->y < 12 || so->y > MH - 12) ? 11.f : 8.f;
+        float vx = so->x + so->dx * off, vy = so->y + so->dy * off;
+        float gush = 0, warn = 0;
+        int lava = S->theme == THEME_LAVA, have = 0;
+        for (int i = 0; i < L->nsurges; i++) {
+            Surge *s = &L->surges[i];
+            int m = s->srcMask ? s->srcMask : 0xFF;
+            if (!(m & (1 << k))) continue;
+            float lt = L->t - s->t0;
+            if (!L->started) lt = -99;
+            if (lt >= 0 && lt <= s->dur) { gush = fmaxf(gush, sinf(PI * lt / s->dur)); lava = s->type == PT_LAVA; have = 1; }
+            else if (lt < 0 && lt > -3.5f) warn = fmaxf(warn, 1.f + lt / 3.5f);
+            if (!have && lt < 0) { lava = s->type == PT_LAVA; have = 1; }
+        }
+        float tt = (float)T + k * 3.7f;
+        int shake = warn > 0 ? (int)lroundf(sinf(tt * 55.f) * warn) : 0;
+        Color dk = lava ? (Color){150, 40, 14, 255} : (Color){30, 84, 160, 255};
+        Color md = lava ? (Color){240, 110, 30, 255} : (Color){64, 140, 222, 255};
+        Color lt = lava ? (Color){255, 200, 90, 255} : (Color){160, 214, 255, 255};
+        Color wt = lava ? (Color){255, 244, 200, 255} : (Color){236, 248, 255, 255};
+        DrawEllipse((int)vx, (int)vy + 1, 10.f, 6.5f, (Color){8, 16, 28, 70});
+        for (int j = 0; j < 11; j++) {
+            float a = j * 2 * PI / 11 + (hsh(j, k, 7) & 7) * 0.05f;
+            int rx = (int)lroundf(vx + cosf(a) * 6.5f) + shake, ry = (int)lroundf(vy + sinf(a) * 4.2f);
+            int big = (hsh(j, k, 3) & 3) == 0;
+            Color rc = lava ? (Color){58, 48, 48, 255} : (Color){104, 98, 90, 255};
+            Color rh = lava ? (Color){96, 78, 72, 255} : (Color){156, 148, 136, 255};
+            Color rd = lava ? (Color){30, 24, 24, 255} : (Color){60, 56, 52, 255};
+            R(rx - 1, ry - 1, big ? 3 : 2, 2, rc);
+            R(rx - 1, ry - 1, big ? 2 : 1, 1, rh);
+            R(rx - 1, ry + 1, big ? 3 : 2, 1, rd);
+        }
+        DrawEllipse((int)vx, (int)vy, 4.6f, 3.f, dk);
+        DrawEllipse((int)vx, (int)vy - 1, 3.4f, 1.8f, md);
+        for (int j = 0; j < 2; j++) {
+            float ph = fmodf(tt * (0.7f + gush + warn * 1.5f) + j * 0.5f, 1.f);
+            DrawEllipseLines((int)vx, (int)vy, 1.f + ph * 4.f, 0.6f + ph * 2.6f, CA(lt, 0.6f * (1 - ph)));
+        }
+        for (int j = 0; j < 4; j++) {
+            uint32_t h = hsh((int)floorf(tt * (5.f + 10.f * warn) + j * 0.25f), j, k);
+            R((int)vx - 3 + (int)(h % 7u) + shake, (int)vy - 2 + (int)((h >> 4) % 4u), 1, 1, CA(wt, 0.8f));
+        }
+        float H = 1.5f + 15.f * gush + 5.f * warn * (0.6f + 0.4f * sinf(tt * 31.f)) + (L->started ? 0.f : 1.5f + sinf(tt * 2.f));
+        H = fminf(H, vy - 2.f);
+        float W = 1.2f + 1.8f * gush + 0.6f * warn;
+        if (gush > 0.05f) DrawEllipse((int)vx + shake, (int)vy, 2.5f + 2.f * gush, 1.4f + gush, CA(wt, 0.55f));
+        for (int yy = 0; yy < (int)H; yy++) {
+            float q = (float)yy / fmaxf(H, 1.f), hw = W * (1.f - 0.25f * q) * (0.8f + 0.2f * sinf(yy * 1.3f + tt * 20.f));
+            if (H > 5 && yy >= (int)H - 2) hw += 1.2f + gush;
+            Color c = q > 0.8f ? wt : q > 0.4f ? lt : md;
+            int x0 = (int)lroundf(vx - hw) + shake, w = (int)lroundf(hw * 2) + 1;
+            R(x0, (int)vy - 1 - yy, w, 1, c);
+            R(x0, (int)vy - 1 - yy, 1, 1, CA(wt, 0.75f));
+            if (w > 2) R(x0 + w - 1, (int)vy - 1 - yy, 1, 1, CA(dk, 0.6f));
+        }
+        if (H > 3) {
+            for (int j = 0; j < 8; j++) {
+                uint32_t h = hsh((int)floorf(tt * 12.f), j, k + 11);
+                int sx = (int)(h % 9u) - 4;
+                R((int)vx + sx + shake, (int)(vy - 1 - H) - (int)((h >> 3) % 3u) + abs(sx) / 2, 1, 1, CA(wt, 0.9f));
+            }
+        }
+        int nd = 5 + (int)(18 * gush + 6 * warn);
+        float v0 = 7.f + 28.f * gush + 8.f * warn, top = vy - 1 - H * 0.85f;
+        for (int j = 0; j < nd; j++) {
+            uint32_t h = hsh(j, k, 99);
+            float ph = fmodf(tt * 1.1f + (h & 255) / 255.f, 1.f), age = ph * 1.1f;
+            float sx = ((float)((h >> 8) & 255) / 255.f - 0.5f) * (12.f + 26.f * gush);
+            float x = vx + sx * age, y = top - (v0 * age - 0.5f * 70.f * age * age);
+            if (y > vy + 3) continue;
+            R((int)x, (int)y, 1, 1, CA(j & 1 ? lt : wt, 0.9f * (1.f - ph)));
+        }
+        if (!L->started) {
+            for (int j = 0; j < 3; j++) {
+                float ph = fmodf(tt * 0.55f + j / 3.f, 1.f), d = 12.f + ph * 26.f;
+                float cx = vx + so->dx * d, cy = vy + so->dy * d, al = 0.75f * sinf(PI * ph);
+                float px = -so->dy, py = so->dx;
+                Color cc = CA(lava ? (Color){255, 180, 90, 255} : (Color){180, 224, 255, 255}, al);
+                for (int q = 0; q <= 2; q++) {
+                    R((int)lroundf(cx - so->dx * q + px * q), (int)lroundf(cy - so->dy * q + py * q), 1, 1, cc);
+                    if (q) R((int)lroundf(cx - so->dx * q - px * q), (int)lroundf(cy - so->dy * q - py * q), 1, 1, cc);
+                }
+            }
+        }
+        if (lava && (gush > 0 || warn > 0)) {
+            BeginBlendMode(BLEND_ADDITIVE);
+            DrawCircleGradient((int)vx, (int)(vy - H * 0.5f), 6.f + H * 0.5f, (Color){255, 120, 30, (unsigned char)(90 * fmaxf(gush, warn))}, (Color){255, 80, 20, 0});
+            EndBlendMode();
+        }
+    }
+}
+
 static void draw_world_objects(void) {
     for (int i = 0; i < G.ntur; i++) {
         Turret *t = &G.tur[i];
@@ -882,6 +1244,7 @@ static void draw_world_objects(void) {
         float flood = G.L.campHPMax > 0 ? 1 - G.L.campHP / G.L.campHPMax : 0;
         draw_camp(G.L.camps[k].x, G.L.camps[k].y, G.L.camps[k].r, G.campHitT, flood);
     }
+    draw_geysers();
     for (int i = 0; i < G.ntur; i++) {
         Turret *t = &G.tur[i];
         if (!t->alive) continue;
@@ -890,8 +1253,14 @@ static void draw_world_objects(void) {
         float af = t->ang / (2 * PI) * SPR_ANG, d = af - angIdx[i];
         d -= SPR_ANG * floorf(d / SPR_ANG + 0.5f);
         if (fabsf(d) > 0.75f) angIdx[i] = ang_index(t->ang);
-        int ix = (int)floorf(t->x), iy = (int)floorf(t->y);
-        turret_blit(t->type, t->build, turret_frame(t->type, t->build, t->spin, t->firing), angIdx[i], ix, (int)floorf(t->y + dy), al);
+        int ix = (int)floorf(t->x), iy = (int)floorf(t->y), fr = turret_frame(t->type, t->build, t->spin, t->firing);
+        if (t->flv >= 3 && t->fall <= 0) field_aura(t, i, ix, iy);
+        if (t->flv > 0) turret_blit_fv(t->type, t->build, t->flv, fr, angIdx[i], ix, (int)floorf(t->y + dy), al);
+        else turret_blit(t->type, t->build, fr, angIdx[i], ix, (int)floorf(t->y + dy), al);
+        if (t->fall <= 0) {
+            muzzle_flash(t, ix, iy);
+            if (t->flv > 0) field_extras(t, i, ix, iy);
+        }
         if (t->fall > 0) DrawCircle(ix, (int)(t->y + dy), 9.f * t->fall + 3, CA((Color){120, 190, 255, 255}, 0.5f * (1 - t->fall)));
         if (t->hitT > 0 && t->fall <= 0) DrawCircle(ix, iy, 6.f, (Color){180, 220, 255, 70});
         if (t->fall <= 0 && t->hp < t->hpMax * 0.999f) {
@@ -904,6 +1273,11 @@ static void draw_world_objects(void) {
             R(ix - 6, iy - 12, 12, 2, (Color){20, 20, 24, 255});
             R(ix - 6, iy - 12, (int)(12 * k), 2, UI_GOLD);
         }
+        if (t->rld > 0 && t->fall <= 0 && t->warm <= 0) {
+            float k = 1 - clampf(t->rld / fmaxf(t->rldMax, 0.01f), 0, 1);
+            R(ix - 6, iy - 12, 12, 2, (Color){20, 20, 24, 255});
+            R(ix - 6, iy - 12, (int)(12 * k), 2, UI_GOLD);
+        }
     }
     for (int i = 0; i < G.npel; i++) {
         Pellet *p = &G.pel[i];
@@ -912,10 +1286,30 @@ static void draw_world_objects(void) {
     }
     for (int i = 0; i < G.nsh; i++) {
         Shell *s = &G.sh[i];
-        float k = s->t / s->T, x = lerpf(s->sx, s->tx, k), y = lerpf(s->sy, s->ty, k), hgt = sinf(k * PI) * (10 + s->T * 14);
-        R((int)x, (int)y, 2, 1, (Color){0, 0, 0, 90});
-        DrawCircle((int)x, (int)(y - hgt), 1.6f, (Color){40, 40, 40, 255});
-        R((int)x - 1, (int)(y - hgt) - 1, 1, 1, (Color){150, 150, 150, 255});
+        float k = s->t / s->T, x = lerpf(s->sx, s->tx, k), y = lerpf(s->sy, s->ty, k), hm = 10 + s->T * 14, hgt = sinf(k * PI) * hm;
+        int tx = (int)s->tx, ty = (int)s->ty;
+        Color mc = {255, 150, 70, (unsigned char)(90 + 140 * k * (0.6f + 0.4f * sinf((float)T * 24.f)))};
+        float mr = fmaxf(2.5f, s->rad * 0.55f);
+        DrawCircleLines(tx, ty, mr, mc);
+        R(tx - (int)mr - 3, ty, 2, 1, mc); R(tx + (int)mr + 2, ty, 2, 1, mc);
+        R(tx, ty - (int)mr - 3, 1, 2, mc); R(tx, ty + (int)mr + 2, 1, 2, mc);
+        float sh = 1.f + 1.2f * k * k;
+        DrawEllipse((int)x, (int)y, 1.2f * sh, 0.7f * sh, (Color){0, 0, 0, (unsigned char)(70 + 60 * k)});
+        BeginBlendMode(BLEND_ADDITIVE);
+        for (int j = 1; j <= 7; j++) {
+            float kk = k - j * 0.025f;
+            if (kk < 0) break;
+            float px = lerpf(s->sx, s->tx, kk), py = lerpf(s->sy, s->ty, kk) - sinf(kk * PI) * hm;
+            R((int)px, (int)py, 1, 1, (Color){255, 150 - j * 12, 50, (unsigned char)(220 - j * 28)});
+        }
+        int bx = (int)x, by = (int)(y - hgt);
+        DrawCircleGradient(bx, by, 4.5f, (Color){255, 170, 70, 120}, (Color){255, 120, 30, 0});
+        EndBlendMode();
+        R(bx - 1, by - 2, 3, 5, (Color){16, 16, 22, 255});
+        R(bx - 2, by - 1, 5, 3, (Color){16, 16, 22, 255});
+        R(bx - 1, by - 1, 3, 3, (Color){178, 180, 192, 255});
+        R(bx - 1, by - 1, 1, 1, (Color){246, 248, 255, 255});
+        R(bx + 1, by + 1, 1, 1, (Color){96, 98, 112, 255});
     }
     for (int i = 0; i < G.nst; i++) {
         Strike *s = &G.st[i];
@@ -944,7 +1338,7 @@ static void draw_world_objects(void) {
                 }
             continue;
         }
-        Color c = g->kind == 0 ? (Color){255, 170, 70, 255} : g->kind == 1 ? (Color){200, 236, 255, 255} : g->kind == 2 ? (Color){255, 255, 200, 255} : (Color){190, 130, 255, 255};
+        Color c = g->kind == 0 ? (Color){255, 170, 70, 255} : g->kind == 1 ? (Color){200, 236, 255, 255} : g->kind == 2 ? (Color){255, 255, 200, 255} : g->kind == 5 ? (Color){150, 228, 255, 255} : (Color){190, 130, 255, 255};
         DrawCircleLines((int)g->x, (int)g->y, g->r * (0.3f + 0.7f * k), CA(c, 1 - k));
     }
     for (int i = 0; i < G.nfx; i++) {
@@ -986,6 +1380,24 @@ static void draw_world_objects(void) {
         float k = f->life / f->lifeMax;
         Color c = C(f->col);
         int sz = 1;
+        if (f->kind == 10) {
+            float age = f->lifeMax - f->life, sp = sqrtf(f->vx * f->vx + f->vy * f->vy) + 0.01f, ux = f->vx / sp, uy = f->vy / sp;
+            float Ls = fminf(8.f, sp * 0.13f), bend = sinf(f->ph + age * 6.5f) * 1.3f;
+            c.a = (unsigned char)(c.a * sinf(PI * k));
+            Vector2 p0 = {f->x - ux * Ls, f->y - uy * Ls}, p1 = {f->x - ux * Ls * 0.5f - uy * bend, f->y - uy * Ls * 0.5f + ux * bend}, p2 = {f->x, f->y};
+            DrawLineEx(p0, p1, 1, CA(c, 0.6f));
+            DrawLineEx(p1, p2, 1, c);
+            continue;
+        }
+        if (f->kind == 11) {
+            float age = f->lifeMax - f->life;
+            c.a = (unsigned char)(c.a * sinf(PI * k));
+            for (int j = 0; j < 7; j++) {
+                float a = f->ph + age * 9.f + j * 0.9f, r = 1.f + j * 0.45f;
+                R((int)(f->x + cosf(a) * r), (int)(f->y + sinf(a) * r), 1, 1, CA(c, 0.4f + j * 0.09f));
+            }
+            continue;
+        }
         if (f->kind == 3) {
             c = k > 0.75f ? (Color){255, 248, 206, 255} : k > 0.5f ? (Color){255, 216, 84, 255} : k > 0.28f ? (Color){255, 142, 40, 255} : (Color){206, 66, 28, 255};
             c.a = (unsigned char)(255 * fminf(1, k / 0.28f));
@@ -1018,7 +1430,16 @@ static void draw_world_objects(void) {
                 float j = (q == segs) ? 0 : ((s & 255) / 255.f - 0.5f) * (l->kind == 2 ? 8.f : 4.f);
                 Vector2 cur = {a.x + dx * t - dy / L * j, a.y + dy * t + dx / L * j};
                 if (l->kind == 2) DrawLineEx(prev, cur, 3, CA(c, 0.3f * k));
-                DrawLineEx(prev, cur, 1, CA(c, k));
+                if (l->kind == 3) {
+                    BeginBlendMode(BLEND_ADDITIVE);
+                    DrawLineEx(prev, cur, 3, CA(c, 0.32f * k));
+                    EndBlendMode();
+                    DrawLineEx(prev, cur, 1, CA((Color){226, 248, 255, 255}, k));
+                    if (q < segs && ((s >> 9) & 3) == 0) {
+                        float fa = ((s >> 12) & 255) / 255.f * 2 * PI;
+                        DrawLineEx(cur, (Vector2){cur.x + cosf(fa) * 3.f, cur.y + sinf(fa) * 3.f}, 1, CA(c, 0.8f * k));
+                    }
+                } else DrawLineEx(prev, cur, 1, CA(c, k));
                 prev = cur;
             }
         }
@@ -1066,7 +1487,7 @@ static void build_thumbs(void) {
                 int p = (y * 5 + 2) * MW + x * 5 + 2;
                 uint32_t c = tcol[p];
                 Color cc = {(unsigned char)(c & 255), (unsigned char)(c >> 8 & 255), (unsigned char)(c >> 16 & 255), 255};
-                if (!S->land[p] && !S->solid[p]) cc = l == 7 ? (Color){220, 100, 34, 255} : (Color){52, 100, 172, 255};
+                if (!S->land[p] && !S->solid[p]) cc = LEVELS[l].theme == THEME_LAVA ? (Color){220, 100, 34, 255} : (Color){52, 100, 172, 255};
                 px[y * 128 + x] = cc;
             }
         for (int k = 0; k < tmp.ncamps; k++) {
@@ -1177,7 +1598,8 @@ static void enter_level(int l, int mode) {
     game_start_level(l, mode);
     terrain_all();
     scene = SC_PLAY;
-    tool = TOOL_NONE; selTurret = -1; aimTurret = -1; wallStage = 0; freeWall = 0; carryHP = -1;
+    tool = TOOL_NONE; selTurret = -1; aimTurret = -1; wallStage = 0; freeWall = 0; carryHP = -1; carryFlv = 0;
+    fv_reset();
     paused = 0; pauseMenu = 0; resultsDone = 0; speedIdx = 0; simAcc = 0; prevSurge = -1;
     camZ = 1; camX = MW / 2.f; camY = MH / 2.f;
     if (!SV.seenTips) helpOpen = 1;
@@ -1385,9 +1807,12 @@ static void mode_badges(int l, int x, int y) {
 static void scene_levels(void) {
     uiBlock = selLevel >= 0;
     menu_bg();
-    int cw = 150, ch = 98, gx = 8, gy = 22, sp = 8;
-    for (int l = 0; l < NLEVELS; l++) {
-        int c = l % 4, r = l / 4, x = gx + c * (cw + sp), y = gy + r * (ch + 6);
+    int cw = 150, ch = 98, gx = 8, gy = 22, sp = 8, pages = (NLEVELS + 11) / 12;
+    if (levPage >= pages) levPage = pages - 1;
+    for (int i = 0; i < 12; i++) {
+        int l = levPage * 12 + i;
+        if (l >= NLEVELS) break;
+        int c = i % 4, r = i / 4, x = gx + c * (cw + sp), y = gy + r * (ch + 6);
         int un = level_unlocked(l), hov = in(x, y, cw, ch) && selLevel < 0;
         if (hov) uiUsed = 1;
         panel(x, y, cw, ch, hov && un ? (Color){44, 62, 96, 255} : UI_PANEL);
@@ -1406,7 +1831,7 @@ static void scene_levels(void) {
     }
     if (selLevel >= 0) {
         uiBlock = 0;
-        int l = selLevel, w = 380, h = 240, x = (SW - w) / 2, y = 22 + (SH - 22 - h) / 2;
+        int l = selLevel, w = 400, h = 240, x = (SW - w) / 2, y = 22 + (SH - 22 - h) / 2;
         R(0, 16, SW, SH - 16, (Color){0, 0, 0, 150});
         panel(x, y, w, h, UI_PANEL);
         char nm[64];
@@ -1416,7 +1841,7 @@ static void scene_levels(void) {
         TS(LEVELS[l].blurb, x + 10, y + 42, UI_DIM);
         R(x + 9, y + 56, 258, 126, UI_EDGE);
         DrawTextureEx(thumbs[l], (Vector2){(float)x + 10, (float)y + 57}, 0, 2, WHITE);
-        int mx0 = x + 274;
+        int mx0 = x + w - 106;
         static const char *MN[3] = {"NORMAL", "CHALLENGE", "HORDE"};
         for (int m = 0; m < 3; m++) {
             int ok = m == 0 || SV.clr[l][0] || SV.dev, by = y + 56 + m * 30;
@@ -1432,7 +1857,7 @@ static void scene_levels(void) {
         }
         char mt[120];
         if (selMode == 1) snprintf(mt, sizeof mt, "%s: %s", LEVELS[l].chName, LEVELS[l].chDesc);
-        else snprintf(mt, sizeof mt, "%s", selMode == 0 ? "The standard flood." : "2.5x the drops. Weaker, but relentless.");
+        else snprintf(mt, sizeof mt, "%s", selMode == 0 ? "The standard flood." : "2.5x the drops at full strength. Relentless.");
         TS(mt, x + 10, y + 188, UI_TEXT);
         TS("First clear: +1", x + 10, y + 202, UI_DIM);
         ico_cur(CUR_SEAL, x + 10 + TW("First clear: +1") + 3, y + 203);
@@ -1442,7 +1867,14 @@ static void scene_levels(void) {
         else if (button(x + w - 176, y + h - 24, 78, 18, "BACK", 1, UI_PANEL2) || IsKeyPressed(KEY_ESCAPE)) selLevel = -1;
         uiUsed = 1;
     } else {
-        TC("Pick a level. Each clear unlocks the next one.", SW / 2, SH - 12, UI_DIM);
+        TS("Pick a level. Each clear unlocks the next one.", 10, SH - 12, UI_DIM);
+        if (pages > 1) {
+            char pb[24];
+            snprintf(pb, sizeof pb, "PAGE %d/%d", levPage + 1, pages);
+            TC(pb, SW - 62, SH - 12, UI_TEXT);
+            if ((button(SW - 118, SH - 15, 20, 13, "<", levPage > 0, UI_PANEL2) || IsKeyPressed(KEY_LEFT)) && levPage > 0) levPage--;
+            if ((button(SW - 26, SH - 15, 20, 13, ">", levPage < pages - 1, UI_PANEL2) || IsKeyPressed(KEY_RIGHT)) && levPage < pages - 1) levPage++;
+        }
         if (IsKeyPressed(KEY_ESCAPE)) { scene = SC_TITLE; demo_start(); }
     }
     topbar_menu();
@@ -1482,12 +1914,144 @@ static int label_dy(int i, int w) {
     return cache[i] = pick;
 }
 
+static const char *const IC_BULLET[7] = {"...w...", "..wll..", "..lll..", "..lll..", "..yyy..", "..yYy..", "..YYY.."};
+static const char *const IC_SHELL[7] = {"..wll..", ".wllll.", ".lllll.", ".ggggg.", ".yyyyy.", ".yYyYy.", ".YYYYY."};
+static const char *const IC_TRIPLE[7] = {".w.w.w.", ".l.l.l.", ".l.l.l.", ".g.g.g.", ".y.y.y.", ".y.y.y.", ".Y.Y.Y."};
+static const char *const IC_TUNG[7] = {"...w...", "..wgg..", "..ggg..", "..gkg..", "..ggg..", "..YYY..", "..YYY.."};
+static const char *const IC_CHEV[7] = {".......", "y..y...", ".y..y..", "..y..y.", ".y..y..", "y..y...", "......."};
+static const char *const IC_BOLT[7] = {"...yy..", "..yy...", ".yyyyy.", "...yy..", "..yy...", ".yy....", ".y....."};
+static const char *const IC_RANGE[7] = {"..lll..", ".l...l.", "l..r..l", "l.rrr.l", "l..r..l", ".l...l.", "..lll.."};
+static const char *const IC_ARROW[7] = {".......", "....w..", ".....w.", "l.l.lww", ".....w.", "....w..", "......."};
+static const char *const IC_PLUS1[7] = {".....w.", "....ww.", ".n...w.", "nnn..w.", ".n...w.", ".....w.", "....www"};
+static const char *const IC_CRATE[7] = {".MMMMM.", "MmmmmmM", "MmMnMmM", "MmnnnmM", "MmMnMmM", "MmmmmmM", ".MMMMM."};
+static const char *const IC_SHIELD[7] = {".lllll.", "lwllllg", "lwllllg", "lllllgg", ".lllgg.", "..lgg..", "...g..."};
+static const char *const IC_BULWARK[7] = {".bbbbb.", "bcbbbbB", "bcbybbB", "bbyyybB", ".bbybB.", "..bbB..", "...B..."};
+static const char *const IC_CROWN[7] = {".......", "y..y..y", "yy.y.yy", "yyyyyyy", "yYrYrYy", "YYYYYYY", "......."};
+static const char *const IC_RELOAD[7] = {"..ccc.c", ".c...cc", "c...ccc", "c......", "c.....c", ".c...c.", "..ccc.."};
+static const char *const IC_BURST[7] = {"y..y..y", ".y.y.y.", "..yoy..", "yyowoyy", "..yoy..", ".y.y.y.", "y..y..y"};
+static const char *const IC_PIERCE[7] = {"...M...", "...M.w.", "...M..w", "lllllll", "...M..w", "...M.w.", "...M..."};
+static const char *const IC_CONE[7] = {"......o", "....ooo", "..oooyo", "llooyyy", "..oooyo", "....ooo", "......o"};
+static const char *const IC_FLAME[7] = {"...o...", "..oo...", "..ooo.o", ".ooyoo.", ".oyyyo.", ".oyyyo.", "..ooo.."};
+static const char *const IC_BATTERY[7] = {"..ggg..", ".lllll.", ".lcccl.", ".lcwcl.", ".lcccl.", ".lcccl.", ".lllll."};
+static const char *const IC_ZIGZAG[7] = {".......", ".......", "w...w..", "cw.wcw.", ".cwc.cw", "..c...c", "......."};
+static const char *const IC_LENS[7] = {"...c...", "..ccc..", "..cwc..", "rrcwcrr", "..cwc..", "..ccc..", "...c..."};
+static const char *const IC_TWIN[7] = {".......", "rwwwwr.", ".......", ".......", ".rwwwwr", ".......", "......."};
+static const char *const IC_BLADES[7] = {"..bb...", "..bbb..", "...b.bb", ".bbwbb.", "bb.b...", "..bbb..", "...bb.."};
+static const char *const IC_SPIRAL[7] = {"ccccccc", "c......", "c.cccc.", "c.c..c.", "c.c.cc.", "c.c....", "c.ccccc"};
+static const char *const IC_BOMB[7] = {".....y.", "....o..", "..gg...", ".gwggg.", ".gggggg", ".gggggg", "..gggg."};
+static const char *const IC_FUSE[7] = {"......y", ".....o.", "....g..", "...g...", "..ggg..", ".ggggg.", "..ggg.."};
+static const char *const IC_HOURGL[7] = {"ppppppp", ".p...p.", "..ppp..", "...p...", "..p.p..", ".ppppp.", "ppppppp"};
+static const char *const IC_WELL[7] = {"..PPP..", ".P...P.", "P..p..P", "P.pwp.P", "P..p..P", ".P...P.", "..PPP.."};
+static const char *const IC_OVERLD[7] = {"r..o..r", ".r.o.r.", "..ooo..", "oooyooo", "..ooo..", ".r.o.r.", "r..o..r"};
+static const char *const IC_CLOCK[7] = {"..lll..", ".l...l.", "l..w..l", "l..w..l", "l...w.l", ".l...l.", "..lll.."};
+static const char *const IC_HGLASS[7] = {"lllllll", ".c...c.", "..ccc..", "...c...", "..c.c..", ".ccccc.", "lllllll"};
+static const char *const IC_RADIUS[7] = {"..ccc..", ".c...c.", "c..w..c", "c.www.c", "c..w..c", ".c...c.", "..ccc.."};
+static const char *const IC_COG[7] = {"..l.l..", ".lllll.", "llgggll", ".lg.gl.", "llgggll", ".lllll.", "..l.l.."};
+static const char *const IC_MAGNET[7] = {"ww...ww", "rr...rr", "rr...rr", "rr...rr", ".rr.rr.", "..rrr..", "......."};
+static const char *const IC_FOUND[7] = {"..lll..", ".lllll.", "..lll..", "sssssss", "sSsSsSs", "SSSSSSS", "......."};
+static const char *const IC_PILE[7] = {".m.m.m.", ".m.m.m.", "nnnnnnn", ".m.m.m.", ".m.m.m.", ".M.M.M.", "......."};
+static const char *const IC_ROCKS[7] = {".....n.", "....nnn", ".....n.", "..ss...", ".sssS..", "ssSssS.", "sSSSSSS"};
+static const char *const IC_PICK[7] = {".lllll.", "l..m..l", "...m...", "...m...", "...m...", "...m...", "...M..."};
+static const char *const IC_BRICK[7] = {".......", "sssSsss", "SSSSSSS", "sSssSss", "SSSSSSS", "sssSsss", "......."};
+static const char *const IC_GRANITE[7] = {"SSSSSSS", "SwssSsS", "SssssSS", "SsSsssS", "SsssSsS", "SSsssSS", "SSSSSSS"};
+static const char *const IC_WRENCH[7] = {".l...l.", ".ll.ll.", "..lll..", "...l...", "...l...", "...l...", "...l..."};
+static const char *const IC_MED[7] = {"..nnn..", "..nwn..", "nnnwnnn", "nwwwwwn", "nnnwnnn", "..nwn..", "..nnn.."};
+static const char *const IC_SAND[7] = {".......", "..ttt..", "..TTT..", "ttt.ttt", "TTT.TTT", "ttttttt", "TTTTTTT"};
+static const char *const IC_TARGET[7] = {"...c...", "...c...", "..c.c..", "cc.w.cc", "..c.c..", "...c...", "...c..."};
+static const char *const IC_COINS[7] = {".......", ".yyyyy.", ".YYYYY.", ".yyyyy.", ".YYYYY.", ".yyyyy.", ".YYYYY."};
+static const char *const IC_GRASS[7] = {".......", ".n.n.n.", ".nNnNn.", "nnnnnnn", "mmmmmmm", "mMmMmMm", "MMMMMMM"};
+static const char *const IC_ROOTS[7] = {"...n...", "..nnn..", "mmmmmmm", "...M...", ".M.M.M.", "M..M..M", "...M..."};
+static const char *const IC_FF[7] = {".......", "y...y..", "yy..yy.", "yyy.yyy", "yy..yy.", "y...y..", "......."};
+static const char *const IC_PACK[7] = {"..MMM..", ".M...M.", "mmmmmmm", "mmmnmmm", "mmnnnmm", "mmmnmmm", ".mmmmm."};
+static const char *const IC_LEVEE[7] = {".......", ".......", "...nn..", "..mmmm.", "bbmmmmm", "bBmmmmm", "MMMMMMM"};
+static const char *const IC_HAMMER[7] = {".lllll.", ".lllll.", "...m...", "...m...", "...m...", "...m...", "...M..."};
+static const char *const IC_LOG[7] = {"..mmm..", ".mtttm.", "mtTtTtm", "mtTMTtm", "mtTtTtm", ".mtttm.", "..mmm.."};
+static const char *const IC_LEAF[7] = {"...N...", "..nnn..", ".nnNnn.", "nnnNnnn", ".nnNnn.", "..nNn..", "...m..."};
+static const char *const IC_UP[7] = {"...h...", "..hwh..", ".h...h.", "...h...", "..hwh..", ".h...h.", "......."};
+
+static Color icon_pal(char c) {
+    switch (c) {
+    case 'w': return (Color){244, 246, 255, 255};
+    case 'l': return (Color){176, 186, 204, 255};
+    case 'g': return (Color){112, 120, 140, 255};
+    case 'k': return (Color){30, 34, 46, 255};
+    case 'r': return (Color){232, 72, 60, 255};
+    case 'o': return (Color){252, 152, 52, 255};
+    case 'y': return (Color){255, 222, 92, 255};
+    case 'Y': return (Color){190, 146, 40, 255};
+    case 'b': return (Color){96, 164, 240, 255};
+    case 'B': return (Color){50, 96, 170, 255};
+    case 'c': return (Color){150, 226, 255, 255};
+    case 'n': return (Color){112, 212, 104, 255};
+    case 'N': return (Color){54, 140, 62, 255};
+    case 'm': return (Color){166, 110, 60, 255};
+    case 'M': return (Color){104, 66, 34, 255};
+    case 's': return (Color){156, 150, 138, 255};
+    case 'S': return (Color){98, 94, 86, 255};
+    case 't': return (Color){214, 184, 122, 255};
+    case 'T': return (Color){156, 128, 78, 255};
+    case 'p': return (Color){200, 130, 255, 255};
+    case 'P': return (Color){120, 64, 190, 255};
+    case 'h': return (Color){246, 120, 255, 255};
+    }
+    return BLANK;
+}
+
+static void draw_icon7(const char *const *rows, int x, int y, float br) {
+    for (int j = 0; j < 7; j++)
+        for (int i = 0; i < 7; i++)
+            if (rows[j][i] != '.') R(x + i + 1, y + j + 1, 1, 1, (Color){10, 12, 20, 150});
+    for (int j = 0; j < 7; j++)
+        for (int i = 0; i < 7; i++) {
+            char c = rows[j][i];
+            if (c == '.') continue;
+            Color q = icon_pal(c);
+            float gr = (q.r + q.g + q.b) / 3.f, de = br < 0.5f ? 0.6f : 0.f;
+            q.r = (unsigned char)((q.r + (gr - q.r) * de) * br);
+            q.g = (unsigned char)((q.g + (gr - q.g) * de) * br);
+            q.b = (unsigned char)((q.b + (gr - q.b) * de) * br);
+            R(x + i, y + j, 1, 1, q);
+        }
+}
+
+static const char *const *node_icon(int idx) {
+    const Node *n = &NODES[idx];
+    static const struct { const char *k; const char *const *ic; } G1[] = {
+        {"salv", IC_COG}, {"scav", IC_MAGNET}, {"found", IC_FOUND}, {"pile", IC_PILE}, {"mason", IC_ROCKS}, {"quarry", IC_PICK},
+        {"stone", IC_BRICK}, {"gran", IC_GRANITE}, {"hands", IC_WRENCH}, {"repair", IC_MED}, {"sandb", IC_SAND}, {"targ", IC_TARGET},
+        {"shell", IC_TRIPLE}, {"tung", IC_TUNG}, {"bounty", IC_COINS}, {"ero", IC_GRASS}, {"roots", IC_ROOTS}, {"head", IC_FF},
+        {"deep", IC_PACK}, {"levee", IC_LEVEE}, {"carp", IC_HAMMER}, {"timber", IC_LOG}, {"oak", IC_LEAF}, {"field", IC_UP},
+    };
+    for (int i = 0; i < (int)(sizeof G1 / sizeof G1[0]); i++)
+        if (!strcmp(n->key, G1[i].k)) return G1[i].ic;
+    const char *u = strchr(n->key, '_');
+    if (!u) return NULL;
+    u++;
+    if (node_ttype(idx) >= 0) {
+        static const char *const *SP[TT_COUNT][2] = {{IC_BURST, IC_PIERCE}, {IC_CONE, IC_FLAME}, {IC_BATTERY, IC_ZIGZAG}, {IC_LENS, IC_TWIN}, {IC_BLADES, IC_SPIRAL}, {IC_BOMB, IC_FUSE}, {IC_HOURGL, IC_WELL}};
+        static const struct { const char *k; const char *const *ic; } T1[] = {
+            {"dmg", IC_BULLET}, {"dmg2", IC_SHELL}, {"rate", IC_CHEV}, {"rate2", IC_BOLT}, {"rng", IC_RANGE}, {"rng2", IC_ARROW},
+            {"cnt", IC_PLUS1}, {"cnt2", IC_CRATE}, {"hp", IC_SHIELD}, {"hp2", IC_BULWARK}, {"mast", IC_CROWN}, {"rld", IC_RELOAD},
+        };
+        if (!strcmp(u, "s1")) return SP[n->tt][0];
+        if (!strcmp(u, "s2")) return SP[n->tt][1];
+        for (int i = 0; i < (int)(sizeof T1 / sizeof T1[0]); i++)
+            if (!strcmp(u, T1[i].k)) return T1[i].ic;
+        return NULL;
+    }
+    if (!strcmp(u, "pow")) return IC_BURST;
+    if (!strcmp(u, "pow2")) return IC_OVERLD;
+    if (!strcmp(u, "cd")) return IC_CLOCK;
+    if (!strcmp(u, "rad")) return (n->tt == AB_ICEDAM || n->tt == AB_BACKWASH) ? IC_HGLASS : IC_RADIUS;
+    return NULL;
+}
+
 static void draw_node(int i, int sx, int sy, int hov) {
     Node *n = &NODES[i];
     int owned = n->rank > 0, avail = node_available(i), maxed = n->maxr >= 0 && n->rank >= n->maxr;
     int afford = SV.cur[n->cur] + 1e-6 >= node_cost(i);
     Color cc = n->cur == CUR_SCRAP ? UI_SCRAP : n->cur == CUR_SEAL ? UI_SEAL : UI_GOLD;
-    Color fill = owned ? (maxed ? (Color){150, 116, 40, 255} : (Color){46, 92, 140, 255}) : avail ? (Color){30, 40, 60, 255} : (Color){18, 22, 30, 255};
+    Color fill = owned ? (maxed ? (Color){122, 92, 30, 255} : (Color){46, 92, 140, 255}) : avail ? (Color){30, 40, 60, 255} : (Color){18, 22, 30, 255};
     Color edge = owned ? (maxed ? UI_GOLD : (Color){140, 200, 255, 255}) : avail ? (afford ? cc : (Color){90, 100, 120, 255}) : (Color){44, 48, 60, 255};
     if (avail && !owned && afford && !maxed) edge = CA(edge, 0.6f + 0.4f * sinf(T * 5));
     if (hov) edge = WHITE;
@@ -1499,7 +2063,11 @@ static void draw_node(int i, int sx, int sy, int hov) {
         DrawPoly((Vector2){(float)sx, (float)sy}, 8, 8 + big, 22.5f, fill);
         if (n->eff == 0) draw_turret(n->tt, 0, sx + 0.5f, sy + 0.5f, 0, T * 3, owned || avail ? 1 : 0.4f, 0, 0);
         else if (n->eff == 11) draw_ability_icon(n->tt, sx - 5, sy - 5, owned || avail ? 1 : 0.4f);
-        else { Color w = WHITE; spr(GLY_SPC, 5, sx - 2, sy - 2, &w); }
+        else {
+            const char *const *ic = node_icon(i);
+            if (ic) draw_icon7(ic, sx - 3, sy - 3, owned ? 1.f : avail ? 0.8f : 0.4f);
+            else { Color w = WHITE; spr(GLY_SPC, 5, sx - 2, sy - 2, &w); }
+        }
         break;
     }
     case 2:
@@ -1518,6 +2086,8 @@ static void draw_node(int i, int sx, int sy, int hov) {
         R(sx - 5, sy - 6, 11, 13, edge);
         R(sx - 6, sy - 5, 13, 11, edge);
         R(sx - 5, sy - 5, 11, 11, fill);
+        const char *const *ic = node_icon(i);
+        if (ic) { draw_icon7(ic, sx - 3, sy - 3, owned ? 1.f : avail ? 0.8f : 0.4f); break; }
         const char **gly = GLY_SPC;
         switch (n->eff) {
         case 1: case 12: case 24: gly = GLY_DMG; break;
@@ -1581,8 +2151,14 @@ static void scene_tree(void) {
     if (hovN >= 0) {
         Node *n = &NODES[hovN];
         uiUsed = 1;
-        const char *tn = n->eff >= 1 && n->eff <= 10 ? TT_NAME[n->tt] : (n->eff >= 12 && n->eff <= 15) ? AB_NAME[n->tt] : NULL;
-        if (tn) tip(n->eff <= 10 ? TT_COL[n->tt] : UI_SEAL, "%s", tn);
+        int ntt = node_ttype(hovN);
+        const char *tn = ntt >= 0 && n->eff != 0 ? TT_NAME[ntt] : (n->eff >= 12 && n->eff <= 15) ? AB_NAME[n->tt] : NULL;
+        if (tn) tip(ntt >= 0 ? TT_COL[ntt] : UI_SEAL, "%s", tn);
+        if (ntt >= 0) {
+            int nb = node_build(hovN);
+            if (nb < 0) nb = ST.t[ntt].buildOwned[SV.buildSel[ntt]] ? SV.buildSel[ntt] : 0;
+            turret_card_panel(ntt, nb, mx < SW / 2 ? SW - PV_W - 12 : 4, 20, 0);
+        }
         tip(UI_TEXT, "%s", n->name);
         tip(UI_DIM, "%s", n->desc);
         if (n->maxr > 1) tip(UI_DIM, "Rank %d / %d", n->rank, n->maxr);
@@ -1688,17 +2264,399 @@ static void select_wall(void) {
     sfx_play(SFX_CLICK);
 }
 
-static void turret_info_lines(int t, int b) {
-    TStat *s = &ST.t[t];
-    tip(TT_COL[t], "%s  %s", TT_NAME[t], b ? TT_BUILD[t][b] : "");
-    tip(UI_DIM, "%s", b ? TT_BUILD_DESC[t][b] : TT_DESC[t]);
-    switch (t) {
-    case TT_SCORCHER: tip(UI_TEXT, "Burn %.0f/s   Range %.0f", s->dmg, s->range); break;
-    case TT_GUST: tip(UI_TEXT, "Push %.0f   Range %.0f", s->dmg, s->range); break;
-    case TT_SINGULARITY: tip(UI_TEXT, "Swallows %.0f/s  Lasts %.1fs  Every %.1fs", s->dmg, s->s1, 1.f / s->rate); break;
-    default: tip(UI_TEXT, "Damage %.1f   Rate %.2f/s   Range %.0f", s->dmg, s->rate, s->range); break;
+#define PV_N 150
+#define PV_H 64
+#define PV_HP 60.f
+typedef struct { float x, y, vx, vy, hp, burn; int on; } PvDrop;
+typedef struct { float x, y, vx, vy, dist, trav; int pierce, on; } PvShot;
+static PvDrop pvd[PV_N];
+static PvShot pvs[32];
+static Turret pvt;
+static int pvType = -1, pvBuild = -1, pvNz, pvBeamN, pvShell, pvFiring;
+static float pvCd, pvSpawn, pvDps, pvKps, pvLps, pvBeamT, pvBeamA[3], pvPend, pvZapT, pvShT, pvShTT, pvShX, pvShY, pvBoomT, pvBoomX, pvBoomY, pvBoomR, pvVoidT, pvVx, pvVy, pvSpin, pvFlash;
+static float pvZap[24][2];
+static double pvDealt, pvKills, pvLeaks;
+
+static void pv_reset(int t, int b) {
+    pvType = t; pvBuild = b;
+    turret_calc(t, b, &pvt);
+    memset(pvd, 0, sizeof pvd);
+    memset(pvs, 0, sizeof pvs);
+    pvCd = 0.6f; pvSpawn = 0; pvDps = pvKps = pvLps = 0; pvBeamT = pvPend = pvZapT = pvBoomT = pvVoidT = 0; pvShell = 0; pvFlash = 0;
+    for (int i = 0; i < 40; i++) {
+        PvDrop *d = &pvd[i];
+        d->on = 1; d->x = 70 + frand() * (PV_W - 70); d->y = PV_H / 2 + frands() * 14; d->vx = -24 - frand() * 8; d->vy = frands() * 3; d->hp = PV_HP;
     }
-    if (s->buildOwned[1] || s->buildOwned[2]) tip(UI_GOLD, "Press again to switch build");
+}
+
+static void pv_hit(PvDrop *d, float dmg) {
+    if (!d->on) return;
+    float h = d->hp;
+    d->hp -= dmg;
+    pvDealt += dmg < h ? dmg : h;
+    if (d->hp <= 0) { d->on = 0; pvKills += 1; }
+}
+
+static int pv_nearest(float x, float y, float r, int skip0, const int *skip, int ns) {
+    int best = -1;
+    float bd = r * r;
+    for (int i = 0; i < PV_N; i++) {
+        if (!pvd[i].on) continue;
+        int sk = 0;
+        for (int q = skip0; q < ns; q++) if (skip[q] == i) { sk = 1; break; }
+        if (sk) continue;
+        float d2 = sq(pvd[i].x - x) + sq(pvd[i].y - y);
+        if (d2 < bd) { bd = d2; best = i; }
+    }
+    return best;
+}
+
+static void pv_splash(float x, float y, float r, float dmg) {
+    for (int i = 0; i < PV_N; i++)
+        if (pvd[i].on && sq(pvd[i].x - x) + sq(pvd[i].y - y) <= r * r) pv_hit(&pvd[i], dmg);
+}
+
+static void pv_step(float dt) {
+    const float TX = 16, TY = PV_H / 2;
+    if (dt < 1e-4f) return;
+    Turret *t = &pvt;
+    pvDealt = pvKills = pvLeaks = 0;
+    pvSpin += dt * (t->type == TT_GUST ? 20.f : 4.f);
+    pvSpawn += dt * 34.f;
+    while (pvSpawn >= 1) {
+        pvSpawn -= 1;
+        for (int i = 0; i < PV_N; i++)
+            if (!pvd[i].on) {
+                PvDrop *d = &pvd[i];
+                d->on = 1; d->x = PV_W + 2; d->y = PV_H / 2 + frands() * 18; d->vx = -24 - frand() * 10; d->vy = frands() * 4; d->hp = PV_HP; d->burn = 0;
+                break;
+            }
+    }
+    for (int i = 0; i < PV_N; i++) {
+        PvDrop *d = &pvd[i];
+        if (!d->on) continue;
+        d->vy += (TY - d->y) * 0.25f * dt;
+        if (d->vx > -26.f) d->vx -= 14.f * dt;
+        d->x += d->vx * dt; d->y += d->vy * dt;
+        if (d->y < 3) { d->y = 3; d->vy = fabsf(d->vy); }
+        if (d->y > PV_H - 3) { d->y = PV_H - 3; d->vy = -fabsf(d->vy); }
+        if (d->burn > 0) { d->burn -= dt; pv_hit(d, 55.f * dt); }
+        if (d->on && d->x < TX + 5) { d->on = 0; pvLeaks += 1; }
+        if (d->x > PV_W + 30) d->on = 0;
+    }
+    if (pvBeamT > 0) pvBeamT -= dt;
+    if (pvZapT > 0) pvZapT -= dt;
+    if (pvBoomT > 0) pvBoomT -= dt;
+    if (pvFlash > 0) pvFlash -= dt;
+    if (t->magMax > 0 && t->rld > 0) { t->rld -= dt; if (t->rld <= 0) { t->rld = 0; t->mag = t->magMax; } }
+    if (pvCd > 0) pvCd -= dt;
+    int can = pvCd <= 0 && t->rld <= 0;
+    pvFiring = 0;
+    switch (t->type) {
+    case TT_REPEATER: {
+        int tg = pv_nearest(TX, TY, t->range, 0, NULL, 0);
+        if (tg >= 0 && can) {
+            pvCd += 1.f / t->rate;
+            int n = t->s3 > 0 ? (int)t->s3 : 1;
+            float a0 = atan2f(pvd[tg].y - TY, pvd[tg].x - TX), dist = sqrtf(sq(pvd[tg].x - TX) + sq(pvd[tg].y - TY));
+            for (int k = 0; k < n; k++)
+                for (int q = 0; q < 32; q++)
+                    if (!pvs[q].on) {
+                        float a = a0 + (n > 1 ? (k - (n - 1) * 0.5f) * 0.11f : frands() * 0.03f);
+                        pvs[q] = (PvShot){TX + cosf(a) * 9, TY + sinf(a) * 9, cosf(a) * 320, sinf(a) * 320, dist - 9, 0, (int)t->s2, 1};
+                        break;
+                    }
+            pvFlash = 0.06f; pvFiring = 1;
+            if (t->magMax > 0 && (t->mag -= 1) < 0.999f) { t->mag = 0; t->rld = t->rldMax; }
+        }
+        for (int q = 0; q < 32; q++) {
+            PvShot *p = &pvs[q];
+            if (!p->on) continue;
+            float st = 320 * dt;
+            p->x += p->vx * dt; p->y += p->vy * dt; p->trav += st;
+            if (p->trav >= p->dist) {
+                pv_splash(p->x, p->y, fmaxf(1.5f, t->s1), t->dmg);
+                if (p->pierce-- > 0) p->dist += 10; else p->on = 0;
+            }
+            if (p->x > PV_W + 4 || p->trav > t->range * 1.3f) p->on = 0;
+        }
+        break;
+    }
+    case TT_SCORCHER: {
+        float half = t->s1 * PI / 180.f;
+        int any = 0;
+        for (int i = 0; i < PV_N; i++) {
+            PvDrop *d = &pvd[i];
+            if (!d->on) continue;
+            float dx = d->x - TX, dy = d->y - TY, dd = sqrtf(dx * dx + dy * dy);
+            if (dd > t->range || dd < 1 || fabsf(atan2f(dy, dx)) > half) continue;
+            any = 1;
+            pv_hit(d, t->dmg * dt);
+            if (d->on && t->s2 > 0 && frand() < t->s2 * dt * 3) d->burn = 2.f;
+        }
+        pvFiring = any;
+        break;
+    }
+    case TT_ARC: {
+        if (!can) break;
+        int cur = pv_nearest(TX, TY, t->range, 0, NULL, 0);
+        if (cur < 0) break;
+        pvCd += 1.f / t->rate;
+        int hit[96], nh = 0, ch = (int)t->s1;
+        if (ch > 90) ch = 90;
+        pvNz = 0;
+        pvZap[pvNz][0] = TX; pvZap[pvNz][1] = TY - 4; pvNz++;
+        for (int k = 0; k < ch && cur >= 0; k++) {
+            float cx = pvd[cur].x, cy = pvd[cur].y;
+            hit[nh++] = cur;
+            if (pvNz < 24) { pvZap[pvNz][0] = cx; pvZap[pvNz][1] = cy; pvNz++; }
+            pv_hit(&pvd[cur], t->dmg);
+            for (int i = 0; i < PV_N; i++)
+                if (i != cur && pvd[i].on && sq(pvd[i].x - cx) + sq(pvd[i].y - cy) < 2.3f) pv_hit(&pvd[i], t->dmg * 0.35f);
+            cur = pv_nearest(cx, cy, t->s2, 0, hit, nh);
+        }
+        pvZapT = 0.16f; pvFlash = 0.08f;
+        break;
+    }
+    case TT_LANCE: {
+        if (pvPend > 0) { pvPend -= dt; if (pvPend <= 0) { pvBeamN = 1; pvBeamA[0] = 0; pvBeamT = 0.2f; pvFlash = 0.1f; float w = t->s1 * 0.5f + 0.8f; for (int i = 0; i < PV_N; i++) if (pvd[i].on && pvd[i].x > TX && fabsf(pvd[i].y - TY) <= w && pvd[i].x - TX <= t->range) pv_hit(&pvd[i], t->dmg); } }
+        if (!can) break;
+        int any = 0;
+        for (int i = 0; i < PV_N; i++) if (pvd[i].on && pvd[i].x > TX && pvd[i].x - TX < t->range && fabsf(pvd[i].y - TY) < 3) any = 1;
+        if (!any) { pvCd = 0.15f; break; }
+        pvCd += 1.f / t->rate;
+        pvBeamN = t->s3 == 3 ? 3 : 1;
+        for (int k = 0; k < pvBeamN; k++) {
+            float a = pvBeamN == 3 ? (k - 1) * 0.17f : 0, ca = cosf(a), sa = sinf(a), w = t->s1 * 0.5f + 0.8f;
+            pvBeamA[k] = a;
+            for (int i = 0; i < PV_N; i++) {
+                if (!pvd[i].on) continue;
+                float dx = pvd[i].x - TX, dy = pvd[i].y - TY, al = dx * ca + dy * sa, pe = fabsf(-dx * sa + dy * ca);
+                if (al > 6 && al < t->range && pe <= w) pv_hit(&pvd[i], t->dmg);
+            }
+        }
+        pvBeamT = 0.2f; pvFlash = 0.1f; pvFiring = 1;
+        if (t->s2 > 0 && frand() < t->s2) pvPend = 0.15f;
+        if (t->magMax > 0 && (t->mag -= 1) < 0.999f) { t->mag = 0; t->rld = t->rldMax; }
+        break;
+    }
+    case TT_GUST: {
+        float half = t->s1 * PI / 180.f, W = 22.f + t->dmg * 0.03f, kr = fminf(1.f, 5.f * dt);
+        int radial = t->s3 > 0;
+        for (int i = 0; i < PV_N; i++) {
+            PvDrop *d = &pvd[i];
+            if (!d->on) continue;
+            float dx = d->x - TX, dy = d->y - TY, dd = sqrtf(dx * dx + dy * dy);
+            if (dd > t->range || dd < 1) continue;
+            float ux = 1, uy = 0;
+            if (radial) { ux = dx / dd; uy = dy / dd; } else if (fabsf(atan2f(dy, dx)) > half) continue;
+            float tw = W * (1.f - 0.5f * dd / t->range), along = d->vx * ux + d->vy * uy;
+            if (along < tw) { float dv = (tw - along) * kr; d->vx += ux * dv; d->vy += uy * dv; }
+        }
+        pvFiring = 1;
+        break;
+    }
+    case TT_HOWITZER: {
+        if (pvShell) {
+            pvShT += dt;
+            if (pvShT >= pvShTT) { pvShell = 0; pv_splash(pvShX, pvShY, t->s1, t->dmg); pvBoomT = 0.35f; pvBoomX = pvShX; pvBoomY = pvShY; pvBoomR = t->s1; }
+        }
+        if (!can) break;
+        int best = -1, bn = 0;
+        for (int i = 0; i < PV_N; i++) {
+            if (!pvd[i].on || sqrtf(sq(pvd[i].x - TX) + sq(pvd[i].y - TY)) > t->range || pvd[i].x < TX + 22) continue;
+            int n = 0;
+            for (int j = 0; j < PV_N; j++) if (pvd[j].on && sq(pvd[j].x - pvd[i].x) + sq(pvd[j].y - pvd[i].y) < t->s1 * t->s1) n++;
+            if (n > bn) { bn = n; best = i; }
+        }
+        if (best < 0 || pvShell) { if (best < 0) pvCd = 0.25f; break; }
+        pvCd += 1.f / t->rate;
+        float d = sqrtf(sq(pvd[best].x - TX) + sq(pvd[best].y - TY));
+        pvShell = 1; pvShT = 0; pvShTT = (0.55f + d / 260.f) * (1.f - t->s2);
+        pvShX = pvd[best].x + pvd[best].vx * pvShTT; pvShY = pvd[best].y;
+        pvFlash = 0.14f;
+        if (t->magMax > 0 && (t->mag -= 1) < 0.999f) { t->mag = 0; t->rld = t->rldMax; }
+        break;
+    }
+    case TT_SINGULARITY: {
+        if (pvVoidT > 0) {
+            pvVoidT -= dt;
+            float budget = t->dmg * dt;
+            for (int i = 0; i < PV_N; i++) {
+                PvDrop *d = &pvd[i];
+                if (!d->on) continue;
+                float dx = pvVx - d->x, dy = pvVy - d->y, dd = sqrtf(dx * dx + dy * dy) + 0.01f;
+                if (dd > t->s2) continue;
+                if (dd < 7.f && budget > 0) { pvDealt += d->hp; d->on = 0; pvKills += 1; budget -= 1; continue; }
+                float f = 120.f * dt * (0.5f + 0.5f * (1 - dd / t->s2));
+                d->vx += dx / dd * f; d->vy += dy / dd * f;
+            }
+        } else if (can) {
+            int tg = pv_nearest(TX + 60, TY, 60, 0, NULL, 0);
+            if (tg >= 0) { pvVx = fminf(pvd[tg].x, TX + t->range); pvVy = TY; pvVoidT = t->s1; pvCd += 1.f / t->rate; }
+        }
+        break;
+    }
+    }
+    float a = 1.f - expf(-dt / 1.5f);
+    pvDps += ((float)pvDealt / dt - pvDps) * a;
+    pvKps += ((float)pvKills / dt - pvKps) * a;
+    pvLps += ((float)pvLeaks / dt - pvLps) * a;
+}
+
+static void pv_draw(int x0, int y0) {
+    const float TX = 16, TY = PV_H / 2;
+    Turret *t = &pvt;
+    BeginScissorMode(x0, y0, PV_W, PV_H);
+    R(x0, y0, PV_W, PV_H, (Color){38, 52, 40, 255});
+    for (int i = 0; i < 40; i++) { uint32_t h = hsh(i, 3, 17); R(x0 + (int)(h % PV_W), y0 + (int)((h >> 9) % PV_H), 1, 1, (Color){52, 70, 50, 255}); }
+    R(x0, y0 + PV_H / 2 - 17, PV_W, 34, (Color){30, 42, 52, 255});
+    DrawCircleLines(x0 + (int)TX, y0 + (int)TY, t->range, (Color){255, 255, 255, 40});
+    for (int i = 0; i < PV_N; i++) {
+        PvDrop *d = &pvd[i];
+        if (!d->on) continue;
+        float k = clampf(d->hp / PV_HP, 0, 1);
+        int px = x0 + (int)d->x, py = y0 + (int)d->y;
+        R(px, py, 2, 2, d->burn > 0 ? (Color){255, 140, 50, 255} : (Color){(unsigned char)(40 + 30 * k), (unsigned char)(100 + 50 * k), (unsigned char)(190 + 50 * k), 255});
+        R(px, py, 1, 1, (Color){170, 215, 255, 255});
+    }
+    if (t->type == TT_SINGULARITY && pvVoidT > 0) {
+        DrawCircle(x0 + (int)pvVx, y0 + (int)pvVy, 5.5f, (Color){12, 4, 22, 255});
+        DrawCircleLines(x0 + (int)pvVx, y0 + (int)pvVy, 6.f + sinf((float)T * 12) * 0.8f, (Color){200, 140, 255, 255});
+        DrawCircleLines(x0 + (int)pvVx, y0 + (int)pvVy, t->s2 * (0.7f + 0.3f * fmodf((float)T * 1.7f, 1.f)), (Color){160, 110, 240, 70});
+    }
+    int fr = turret_frame(t->type, t->build, pvSpin, pvFiring);
+    turret_blit(t->type, t->build, fr, 0, x0 + (int)TX, y0 + (int)TY, 1);
+    BeginBlendMode(BLEND_ADDITIVE);
+    if (t->type == TT_SCORCHER && pvFiring) {
+        float half = t->s1 * PI / 180.f;
+        for (int q = 0; q < 2; q++) {
+            float L = t->range * (q ? 0.45f : 0.8f) * (0.9f + 0.1f * sinf((float)T * 41 + q)), h = half * (q ? 0.5f : 0.9f);
+            Vector2 a = {x0 + TX + 8, y0 + TY}, b = {a.x + cosf(-h) * L, a.y + sinf(-h) * L}, c = {a.x + cosf(h) * L, a.y + sinf(h) * L};
+            Color col = q ? (Color){255, 220, 140, 90} : (Color){255, 110, 30, 70};
+            DrawTriangle(a, b, c, col);
+            DrawTriangle(a, c, b, col);
+        }
+    }
+    if (t->type == TT_LANCE && pvBeamT > 0) {
+        float k = pvBeamT / 0.2f;
+        Color c = t->s3 < 0 ? (Color){255, 120, 230, 255} : (Color){255, 50, 50, 255};
+        for (int q = 0; q < pvBeamN; q++) {
+            Vector2 a = {x0 + TX + 9 * cosf(pvBeamA[q]), y0 + TY + 9 * sinf(pvBeamA[q])}, b = {a.x + cosf(pvBeamA[q]) * t->range, a.y + sinf(pvBeamA[q]) * t->range};
+            DrawLineEx(a, b, 3.f * k + 1.5f, CA(c, 0.55f * k));
+            DrawLineEx(a, b, 1.f, CA((Color){255, 236, 230, 255}, k));
+        }
+    }
+    if (t->type == TT_ARC && pvZapT > 0) {
+        float k = pvZapT / 0.16f;
+        for (int q = 1; q < pvNz; q++) {
+            Vector2 a = {x0 + pvZap[q - 1][0], y0 + pvZap[q - 1][1]}, b = {x0 + pvZap[q][0], y0 + pvZap[q][1]};
+            Vector2 m = {(a.x + b.x) * 0.5f + frands() * 2.f, (a.y + b.y) * 0.5f + frands() * 2.f};
+            DrawLineEx(a, m, 3, CA((Color){150, 220, 255, 255}, 0.3f * k));
+            DrawLineEx(m, b, 3, CA((Color){150, 220, 255, 255}, 0.3f * k));
+            DrawLineEx(a, m, 1, CA((Color){226, 248, 255, 255}, k));
+            DrawLineEx(m, b, 1, CA((Color){226, 248, 255, 255}, k));
+        }
+    }
+    if (t->type == TT_GUST) {
+        for (int q = 0; q < 10; q++) {
+            float ph = fmodf((float)T * 1.4f + q * 0.1f, 1.f), dd = 10 + ph * t->range, yy = TY + sinf(q * 2.3f) * (t->s3 > 0 ? dd : dd * tanf(t->s1 * PI / 180.f) * 0.8f);
+            DrawLineEx((Vector2){x0 + TX + dd - 5, y0 + yy}, (Vector2){x0 + TX + dd, y0 + yy + sinf(ph * 9 + q) * 0.8f}, 1, (Color){238, 247, 255, (unsigned char)(130 * sinf(PI * ph))});
+        }
+    }
+    if (t->type == TT_HOWITZER) {
+        if (pvShell) {
+            float k = pvShT / pvShTT, x = lerpf(TX, pvShX, k), y = lerpf(TY, pvShY, k) - sinf(k * PI) * 14;
+            DrawCircleGradient(x0 + (int)x, y0 + (int)y, 4.f, (Color){255, 170, 70, 120}, (Color){255, 120, 30, 0});
+            R(x0 + (int)x - 1, y0 + (int)y - 1, 3, 3, (Color){200, 200, 210, 255});
+        }
+        if (pvBoomT > 0) {
+            float k = pvBoomT / 0.35f;
+            DrawCircleGradient(x0 + (int)pvBoomX, y0 + (int)pvBoomY, pvBoomR * (1.2f - 0.4f * k), (Color){255, 210, 120, (unsigned char)(220 * k)}, (Color){255, 90, 20, 0});
+        }
+    }
+    EndBlendMode();
+    for (int q = 0; q < 32; q++)
+        if (pvs[q].on) R(x0 + (int)pvs[q].x, y0 + (int)pvs[q].y, 1, 1, (Color){255, 248, 190, 255});
+    Turret ft = *t;
+    ft.x = x0 + TX; ft.y = y0 + TY; ft.ang = 0; ft.flashT = pvFlash;
+    muzzle_flash(&ft, x0 + (int)TX, y0 + (int)TY);
+    if (t->rld > 0) {
+        float k = 1 - clampf(t->rld / t->rldMax, 0, 1);
+        R(x0 + (int)TX - 6, y0 + (int)TY - 12, 12, 2, (Color){20, 20, 24, 255});
+        R(x0 + (int)TX - 6, y0 + (int)TY - 12, (int)(12 * k), 2, UI_GOLD);
+    }
+    EndScissorMode();
+    R(x0, y0, PV_W, 1, UI_EDGE); R(x0, y0 + PV_H - 1, PV_W, 1, UI_EDGE);
+}
+
+static void stat_cell(int x, int y, const char *lab, const char *val, float pct, int isAbs, float absv) {
+    TS(lab, x, y, UI_DIM);
+    TS(val, x + 46, y, UI_TEXT);
+    char b[24] = "";
+    if (isAbs) { if (absv > 0.001f) snprintf(b, sizeof b, "+%g", roundf(absv * 100) / 100); }
+    else if (fabsf(pct) >= 0.5f) snprintf(b, sizeof b, "%+.0f%%", pct);
+    if (b[0]) TS(b, x + 46 + TW(val) + 4, y, UI_GOOD);
+}
+
+static void turret_card_panel(int t, int b, int x, int y, int alignBottom) {
+    if (t != pvType || b != pvBuild) pv_reset(t, b);
+    else {
+        Turret q0;
+        turret_calc(t, b, &q0);
+        pvt.dmg = q0.dmg; pvt.rate = q0.rate; pvt.range = q0.range; pvt.s1 = q0.s1; pvt.s2 = q0.s2; pvt.s3 = q0.s3;
+        pvt.hpMax = q0.hpMax; pvt.magMax = q0.magMax; pvt.rldMax = q0.rldMax;
+        if (pvt.mag > pvt.magMax) pvt.mag = pvt.magMax;
+    }
+    float dt = fminf(GetFrameTime(), 0.05f);
+    pv_step(dt);
+    TStat *s = &ST.t[t], bs;
+    tstat_base(t, &bs);
+    Turret *q = &pvt;
+    const int w = PV_W + 8;
+    char v[8][16];
+    const char *lab[8];
+    float pc[8], ab[8];
+    int ia[8], n = 0;
+#define ST_ADD(L, F, V, P, IA, AB) do { lab[n] = L; snprintf(v[n], 16, F, V); pc[n] = P; ia[n] = IA; ab[n] = AB; n++; } while (0)
+#define PCT(a, b0) ((b0) > 0 ? ((a) / (b0) - 1.f) * 100.f : 0.f)
+    if (t == TT_SCORCHER) ST_ADD("BURN", "%.0f/s", q->dmg, PCT(s->dmg, bs.dmg), 0, 0);
+    else if (t == TT_GUST) ST_ADD("PUSH", "%.0f", q->dmg, PCT(s->dmg, bs.dmg), 0, 0);
+    else if (t == TT_SINGULARITY) ST_ADD("EATS", "%.0f/s", q->dmg, PCT(s->dmg, bs.dmg), 0, 0);
+    else ST_ADD("DAMAGE", "%.0f", q->dmg, PCT(s->dmg, bs.dmg), 0, 0);
+    if (t == TT_SINGULARITY) ST_ADD("EVERY", "%.1fs", 1.f / q->rate, -PCT(s->rate, bs.rate), 0, 0);
+    else if (t != TT_SCORCHER && t != TT_GUST) ST_ADD("RATE", "%.1f/s", q->rate, PCT(s->rate, bs.rate), 0, 0);
+    ST_ADD("RANGE", "%.0f", q->range, PCT(s->range, bs.range), 0, 0);
+    ST_ADD("HP", "%.0f", s->hp, PCT(s->hp, bs.hp), 0, 0);
+    switch (t) {
+    case TT_REPEATER: ST_ADD("SPLASH", "%.2f", q->s1, 0, 1, s->s1 - bs.s1); ST_ADD("PIERCE", "%.0f", q->s2, 0, 1, s->s2 - bs.s2); break;
+    case TT_SCORCHER: ST_ADD("CONE", "%.0f", q->s1, PCT(s->s1, bs.s1), 0, 0); ST_ADD("IGNITE", "%.0f%%", q->s2 * 100, 0, 1, (s->s2 - bs.s2) * 100); break;
+    case TT_ARC: ST_ADD("CHAINS", "%.0f", q->s1, 0, 1, s->s1 - bs.s1); ST_ADD("JUMP", "%.1f", q->s2, PCT(s->s2, bs.s2), 0, 0); break;
+    case TT_LANCE: ST_ADD("BEAM", "%.0fpx", q->s1, 0, 1, s->s1 - bs.s1); ST_ADD("TWIN", "%.0f%%", q->s2 * 100, 0, 1, (s->s2 - bs.s2) * 100); break;
+    case TT_GUST: ST_ADD("CONE", "%.0f", q->s1, PCT(s->s1, bs.s1), 0, 0); break;
+    case TT_HOWITZER: ST_ADD("BLAST", "%.1f", q->s1, PCT(s->s1, bs.s1), 0, 0); ST_ADD("FLIGHT", "-%.0f%%", q->s2 * 100, 0, 1, 0); break;
+    case TT_SINGULARITY: ST_ADD("LASTS", "%.1fs", q->s1, PCT(s->s1, bs.s1), 0, 0); ST_ADD("PULL", "%.0f", q->s2, PCT(s->s2, bs.s2), 0, 0); break;
+    }
+    if (q->magMax > 0 && n < 8) ST_ADD("RELOAD", "%.1fs", q->rldMax, -(float)s->reload * 15.f, 0, 0);
+#undef ST_ADD
+#undef PCT
+    int rows = (n + 1) / 2, h = 18 + rows * 10 + 4 + PV_H + 14 + ((s->buildOwned[1] || s->buildOwned[2]) ? 10 : 0);
+    if (alignBottom) y -= h;
+    if (x + w > SW - 2) x = SW - 2 - w;
+    if (x < 2) x = 2;
+    if (y < 18) y = 18;
+    panel(x, y, w, h, (Color){16, 24, 40, 248});
+    char hb[64];
+    snprintf(hb, sizeof hb, "%s%s%s", TT_NAME[t], b ? "  " : "", b ? TT_BUILD[t][b] : "");
+    TS(hb, x + 5, y + 4, TT_COL[t]);
+    if (q->magMax > 0) { snprintf(hb, sizeof hb, "MAG %d", (int)q->magMax); TS(hb, x + w - 5 - TW(hb), y + 4, UI_DIM); }
+    for (int i = 0; i < n; i++) stat_cell(x + 5 + (i & 1) * 110, y + 17 + (i / 2) * 10, lab[i], v[i], pc[i], ia[i], ab[i]);
+    int py = y + 18 + rows * 10 + 4;
+    pv_draw(x + 4, py);
+    char mb[96];
+    snprintf(mb, sizeof mb, "DPS %s   KILLS %.1f/s   LEAKS %.1f/s", fmtn(pvDps), pvKps, pvLps);
+    TS(mb, x + 5, py + PV_H + 3, pvLps > pvKps ? UI_BAD : UI_TEXT);
+    if (s->buildOwned[1] || s->buildOwned[2]) TS("Press again to switch build", x + 5, py + PV_H + 13, UI_GOLD);
 }
 
 static void hud_bottom(void) {
@@ -1711,7 +2669,7 @@ static void hud_bottom(void) {
         if (un) {
             int bs = sel ? toolBuild : (ST.t[t].buildOwned[SV.buildSel[t]] ? SV.buildSel[t] : 0);
             draw_turret(t, bs, x + 14.5f, y + 10.f, 0, T * 3, av > 0 ? 1 : 0.35f, 0, 0);
-            char b[16];
+            char b[24];
             snprintf(b, sizeof b, "%d/%d", av, turret_cap(t));
             TS(b, x + 15 - TW(b) / 2, y + 18, av > 0 ? UI_TEXT : UI_BAD);
             if (ST.t[t].buildOwned[1] || ST.t[t].buildOwned[2])
@@ -1723,8 +2681,9 @@ static void hud_bottom(void) {
         T1(hk, x + 23, y + 1, (Color){120, 140, 170, 255});
         if (hov) {
             uiUsed = 1;
+            int pb = sel ? toolBuild : (ST.t[t].buildOwned[SV.buildSel[t]] ? SV.buildSel[t] : 0);
+            turret_card_panel(t, pb, card_x(t) - 40, BAR_Y - 3, 1);
             if (un) {
-                turret_info_lines(t, sel ? toolBuild : SV.buildSel[t]);
                 if (G.lost[t]) tip(UI_BAD, "Lost this level: %d", G.lost[t]);
             } else tip(UI_DIM, "%s - locked (skill tree)", TT_NAME[t]);
             if (mpress) { mpress = 0; select_turret_tool(t); }
@@ -1861,7 +2820,15 @@ static void hud_top(void) {
     snprintf(b, sizeof b, "%s", fmtn(S->killed));
     TS(b, 550, 3, UI_SCRAP);
     if (in(466, 0, 70, 16)) { uiUsed = 1; tip(UI_TEXT, "Drops alive: %d", S->np); tip(UI_DIM, "Total this level: %s", fmtn(L->totalDrops)); }
-    if (in(538, 0, 100, 16)) { uiUsed = 1; tip(UI_TEXT, "Drops destroyed: %s", fmtn(S->killed)); tip(UI_DIM, "Scrap this run: ~%s", fmtn(S->killed * L->scrapPerDrop * ST.scrap)); }
+    if (ST.field) {
+        snprintf(b, sizeof b, "%s", fmtn(field_avail()));
+        int fx = SW - 4 - TW(b);
+        R(fx - 7, 3, 3, 1, (Color){255, 120, 255, 255}); R(fx - 8, 4, 3, 1, (Color){255, 120, 255, 255}); R(fx - 9, 5, 5, 1, (Color){255, 190, 255, 255});
+        R(fx - 7, 6, 3, 1, (Color){236, 96, 252, 255}); R(fx - 8, 7, 3, 1, (Color){236, 96, 252, 255}); R(fx - 9, 8, 2, 1, (Color){180, 60, 210, 255});
+        TS(b, fx, 3, (Color){240, 150, 255, 255});
+        if (in(fx - 10, 0, SW - fx + 10, 16)) { uiUsed = 1; tip((Color){240, 150, 255, 255}, "Field damage: %s to spend", fmtn(field_avail())); tip(UI_DIM, "Dealt %s this level", fmtn(S->dealt)); tip(UI_DIM, "Select a turret and press U to upgrade it"); }
+    }
+    if (in(538, 0, 70, 16)) { uiUsed = 1; tip(UI_TEXT, "Drops destroyed: %s", fmtn(S->killed)); tip(UI_DIM, "Scrap this run: ~%s", fmtn(S->killed * L->scrapPerDrop * ST.scrap)); }
 }
 
 static void world_mouse(int *lx, int *ly) {
@@ -1958,7 +2925,8 @@ static void turret_panel(void) {
     if (!t->alive || t->fall > 0) { selTurret = -1; return; }
     float sx, sy;
     world_to_screen(t->x, t->y, &sx, &sy);
-    int w = 132, h = 64, x = (int)sx + 12, y = (int)sy - h / 2;
+    int am = t->magMax > 0, fl = ST.field;
+    int w = 136, h = 64 + (am ? 10 : 0) + (fl ? 28 : 0), x = (int)sx + 12, y = (int)sy - h / 2;
     if (x + w > SW - 2) x = (int)sx - w - 12;
     if (y < MAPY + 2) y = MAPY + 2;
     if (y + h > BAR_Y - 2) y = BAR_Y - 2 - h;
@@ -1973,10 +2941,52 @@ static void turret_panel(void) {
     R(x + 5, y + 16, (int)((w - 10) * k), 4, k > 0.5f ? UI_GOOD : k > 0.25f ? UI_GOLD : UI_BAD);
     snprintf(b, sizeof b, "Drops: %s", fmtn(S->kills[selTurret]));
     TS(b, x + 5, y + 23, UI_TEXT);
+    int yy = y + 33;
+    if (am) {
+        if (t->rld > 0) {
+            snprintf(b, sizeof b, "RELOAD %.1fs", t->rld);
+            TS(b, x + 5, yy, UI_GOLD);
+            float q = 1 - clampf(t->rld / t->rldMax, 0, 1);
+            R(x + 76, yy + 2, w - 81, 4, UI_EDGE);
+            R(x + 76, yy + 2, (int)((w - 81) * q), 4, UI_GOLD);
+        } else {
+            snprintf(b, sizeof b, "AMMO %d/%d", (int)t->mag, (int)t->magMax);
+            TS(b, x + 5, yy, UI_TEXT);
+            float q = clampf(t->mag / t->magMax, 0, 1);
+            R(x + 76, yy + 2, w - 81, 4, UI_EDGE);
+            R(x + 76, yy + 2, (int)((w - 81) * q), 4, (Color){230, 200, 110, 255});
+        }
+        yy += 10;
+    }
+    if (fl) {
+        snprintf(b, sizeof b, "FIELD LV %d", t->flv);
+        TS(b, x + 5, yy, t->flv ? tier_col(t->flv, 0) : UI_DIM);
+        for (int q = 0; q < 5; q++) {
+            int px = x + w - 46 + q * 8;
+            R(px, yy + 1, 6, 6, UI_EDGE);
+            if (q < t->flv) { R(px + 1, yy + 2, 4, 2, tier_col(q + 1, 0)); R(px + 1, yy + 4, 4, 2, tier_col(q + 1, 2)); }
+        }
+        yy += 11;
+        if (t->flv < 5) {
+            double c = field_cost(t);
+            int ok = field_avail() >= c;
+            snprintf(b, sizeof b, "UPGRADE %s [U]", fmtn(c));
+            if (button(x + 4, yy, w - 8, 14, b, ok, ok ? (Color){70, 54, 120, 255} : UI_PANEL2) || IsKeyPressed(KEY_U)) {
+                if (!turret_field_up(selTurret)) { sfx_play(SFX_DENY); say("Not enough damage dealt yet"); }
+            }
+            if (in(x + 4, yy, w - 8, 14)) {
+                tip(tier_col(t->flv + 1, 0), "FIELD LV %d", t->flv + 1);
+                tip(UI_TEXT, "+25%% damage  +12%% fire rate  +25%% HP");
+                tip(UI_TEXT, "+5%% range  faster reload  new look");
+                tip(UI_DIM, "Costs %s damage dealt. Lasts this level.", fmtn(c));
+            }
+        } else TS("MAXED OUT", x + w / 2 - TW("MAXED OUT") / 2, yy + 3, tier_col(5, 0));
+    }
     int bw = TT_AIMED[t->type] ? 40 : 60;
     if (button(x + 4, y + h - 18, bw, 14, "MOVE", 1, UI_PANEL2) || IsKeyPressed(KEY_M)) {
         tool = TOOL_TURRET; toolType = t->type; toolBuild = t->build;
         carryHP = t->hp / t->hpMax;
+        carryFlv = t->flv;
         turret_remove(selTurret, 1);
         selTurret = -1;
         return;
@@ -1991,7 +3001,7 @@ static void turret_panel(void) {
 
 static void cancel_tool(void) {
     tool = TOOL_NONE; wallStage = 0; aimTurret = -1;
-    carryHP = -1;
+    carryHP = -1; carryFlv = 0;
 }
 
 static void world_input(void) {
@@ -2019,6 +3029,7 @@ static void world_input(void) {
         if (!turret_can_place(toolType, lx, ly)) { sfx_play(SFX_DENY); return; }
         if (TT_AIMED[toolType]) { tool = TOOL_AIM; aimTurret = -1; pendX = lx; pendY = ly; return; }
         int id = turret_place(toolType, toolBuild, lx, ly, -PI / 2);
+        if (id >= 0 && carryFlv > 0) { turret_set_flv(id, carryFlv); carryFlv = 0; }
         if (id >= 0 && carryHP >= 0) { G.tur[id].hp = G.tur[id].hpMax * carryHP; carryHP = -1; }
         if (id >= 0 && !(IsKeyDown(KEY_LEFT_SHIFT) && turret_avail(toolType) > 0)) tool = TOOL_NONE;
     } else if (tool == TOOL_AIM) {
@@ -2037,6 +3048,7 @@ static void world_input(void) {
             int id = turret_place(toolType, toolBuild, pendX, pendY, a);
             if (id >= 0) {
                 Turret *t = &G.tur[id];
+                if (carryFlv > 0) { turret_set_flv(id, carryFlv); carryFlv = 0; }
                 if (carryHP >= 0) { t->hp = t->hpMax * carryHP; carryHP = -1; }
                 if (t->type == TT_SINGULARITY) {
                     float d = fminf(sqrtf(sq(lx - t->x) + sq(ly - t->y)), t->range);
@@ -2122,7 +3134,7 @@ static void draw_results(void) {
     if (button(x + 80, by, 70, 16, "SKILLS", 1, UI_PANEL2)) { scene = SC_TREE; return; }
     if (button(x + 154, by, 66, 16, "LEVELS", 1, UI_PANEL2)) { scene = SC_LEVELS; selLevel = -1; return; }
     int nx = curLevel + 1;
-    if (L->won && nx < NLEVELS && button(x + 224, by, 66, 16, "NEXT", 1, (Color){40, 110, 70, 255})) { selLevel = nx; selMode = 0; scene = SC_LEVELS; return; }
+    if (L->won && nx < NLEVELS && button(x + 224, by, 66, 16, "NEXT", 1, (Color){40, 110, 70, 255})) { selLevel = nx; selMode = 0; levPage = nx / 12; scene = SC_LEVELS; return; }
     uiUsed = 1;
 }
 
@@ -2142,7 +3154,7 @@ static void draw_pause(void) {
 
 static void draw_help(void) {
     uiBlock = 0;
-    int w = 404, h = 256, x = (SW - w) / 2, y = (SH - h) / 2;
+    int w = 404, h = 280, x = (SW - w) / 2, y = (SH - h) / 2;
     R(0, 0, SW, SH, (Color){0, 0, 0, 140});
     panel(x, y, w, h, UI_PANEL);
     TC("HOW TO HOLD THE LINE", x + w / 2, y + 8, UI_GOLD);
@@ -2159,12 +3171,15 @@ static void draw_help(void) {
         "Space   start the flood / pause    Tab  game speed",
         "Wheel   zoom    right-drag / arrows  pan",
         "Right   cancel   M move   X remove selected turret",
+        "U       field upgrade the selected turret (ON FIELD UPGRADES)",
         "",
         "Water eats the banks. Turrets on crumbling ground fall in,",
         "and turrets the flood swallows drown. Build a step back.",
         "Every drop destroyed earns scrap, even when you lose.",
+        "Guns fire in bursts, then reload (the little yellow bar).",
+        "Water gushes from the geysers - plan around them.",
     };
-    for (int i = 0; i < (int)(sizeof L / sizeof L[0]); i++) TS(L[i], x + 14, y + 24 + i * 12, i < 2 || i > 12 ? UI_TEXT : (Color){180, 200, 230, 255});
+    for (int i = 0; i < (int)(sizeof L / sizeof L[0]); i++) TS(L[i], x + 14, y + 24 + i * 12, i < 2 || i > 13 ? UI_TEXT : (Color){180, 200, 230, 255});
     if (button(x + w / 2 - 40, y + h - 22, 80, 16, "GOT IT", 1, (Color){40, 110, 70, 255}) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_ESCAPE)) {
         helpOpen = 0;
         SV.seenTips = 1;
@@ -2300,28 +3315,6 @@ static void scene_play(void) {
     if (!L->finished && !pauseMenu && !helpOpen && !settingsOpen) world_input();
 }
 
-static void dev_keys(void) {
-    static double devT[4];
-    int c;
-    while ((c = GetCharPressed()) > 0) {
-        if (c < 32 || c > 126) continue;
-        if (scene == SC_PLAY) { memset(devBuf, 0, sizeof devBuf); continue; }
-        memmove(devBuf, devBuf + 1, 3);
-        memmove(devT, devT + 1, 3 * sizeof devT[0]);
-        devBuf[3] = (char)c;
-        devBuf[4] = 0;
-        devT[3] = GetTime();
-        if (!strcmp(devBuf, "2323") && devT[3] - devT[0] < 2.0) {
-            SV.dev = !SV.dev;
-            if (SV.dev) {
-                SV.cur[CUR_SCRAP] += 50000; SV.cur[CUR_SEAL] += 30; SV.cur[CUR_STAR] += 30;
-                say("DEV MODE ON  (+resources, all levels, K = win level)");
-            } else say("DEV MODE OFF");
-            save_write();
-            memset(devBuf, 0, sizeof devBuf);
-        }
-    }
-}
 
 static RenderTexture2D upRT;
 static int upN;
@@ -2400,6 +3393,16 @@ static void run_sim(float secs) {
     for (int i = 0; i < n && !G.L.finished; i++) game_update(1 / 60.f);
 }
 
+static int place_near(int type, int x, int y, float ang) {
+    for (int r = 0; r < 16; r++)
+        for (int dy = -r; dy <= r; dy++)
+            for (int dx = -r; dx <= r; dx++) {
+                if (abs(dx) != r && abs(dy) != r) continue;
+                if (turret_can_place(type, x + dx, y + dy)) return turret_place(type, 0, x + dx, y + dy, ang);
+            }
+    return -1;
+}
+
 static void shots_run(void) {
     SV.dev = 1;
     SV.cur[0] = 4000; SV.cur[1] = 8; SV.cur[2] = 5;
@@ -2410,6 +3413,9 @@ static void shots_run(void) {
     selLevel = 2; selMode = 1;
     frame_draw(0); shot("03_modal");
     selLevel = -1;
+    SV.dev = 1; levPage = 1;
+    frame_draw(0); shot("02b_levels_page2");
+    levPage = 0;
     for (int i = 0; i < NNODES; i++) {
         const char *k = NODES[i].key;
         if (!strncmp(k, "rep", 3) || !strcmp(k, "base") || !strcmp(k, "salv") || !strcmp(k, "sco_unl") || !strcmp(k, "met_unl") || !strcmp(k, "found"))
@@ -2431,6 +3437,10 @@ static void shots_run(void) {
         {11, 2, 70, {TT_SCORCHER, TT_SCORCHER, TT_SCORCHER, TT_REPEATER, TT_REPEATER, TT_ARC, TT_SINGULARITY, TT_HOWITZER, TT_LANCE}, 9, "10_deluge_horde", 1, 0, 0},
         {11, 2, 70, {TT_SCORCHER, TT_SCORCHER, TT_SCORCHER, TT_REPEATER, TT_REPEATER, TT_ARC, TT_SINGULARITY, TT_HOWITZER, TT_LANCE}, 9, "11_deluge_zoom3", 3, 336, 170},
         {4, 0, 75, {TT_REPEATER, TT_REPEATER, TT_SCORCHER}, 3, "12_delta_erosion", 1, 0, 0},
+        {5, 0, 50, {TT_REPEATER, TT_REPEATER, TT_SCORCHER, TT_GUST}, 4, "18_dam_walls", 2, 330, 120},
+        {12, 0, 40, {TT_REPEATER, TT_REPEATER, TT_SCORCHER, TT_LANCE}, 4, "19_switchbacks", 1, 0, 0},
+        {16, 0, 45, {TT_SCORCHER, TT_REPEATER, TT_HOWITZER, TT_ARC}, 4, "20_caldera", 1, 0, 0},
+        {17, 0, 45, {TT_SCORCHER, TT_REPEATER, TT_GUST, TT_HOWITZER, TT_LANCE}, 5, "21_floodgate", 1, 0, 0},
     };
     for (int r = 0; r < (int)(sizeof runs / sizeof runs[0]); r++) {
         enter_level(runs[r].lv, runs[r].md);
@@ -2498,6 +3508,91 @@ static void shots_run(void) {
     camZ = 1; camX = MW / 2.f; camY = MH / 2.f;
     for (int k = 0; k < 12; k++) { T += 1 / 60.f; frameNo++; frame_draw(1 / 60.f); }
     shot("17_flood_warning");
+    enter_level(0, 0);
+    helpOpen = 0;
+    camZ = 3; camX = G.L.src[0].x + 30; camY = G.L.src[0].y; cam_clamp();
+    for (int k = 0; k < 20; k++) { T += 1 / 60.f; frameNo++; frame_draw(1 / 60.f); }
+    shot("22_geyser_prep");
+    G.L.started = 1;
+    run_sim(G.L.surges[0].t0 + G.L.surges[0].dur * 0.5f);
+    for (int k = 0; k < 3; k++) { T += 1 / 60.f; frameNo++; game_update(1 / 60.f); }
+    paused = 1; frame_draw(0); paused = 0;
+    shot("23_geyser_gush");
+    enter_level(0, 0);
+    helpOpen = 0;
+    ST.field = 1;
+    for (int t = 0; t < TT_COUNT; t++)
+        for (int lv = 0; lv <= 5; lv++) {
+            int id = place_near(t, 440 + lv * 24, 168 + t * 22, 0.f);
+            if (id < 0) continue;
+            G.tur[id].ang = G.tur[id].aim = 0.f; G.tur[id].warm = 0;
+            if (lv) turret_set_flv(id, lv);
+        }
+    camZ = 2; camX = 500; camY = 234; cam_clamp();
+    for (int k = 0; k < 30; k++) { T += 1 / 60.f; frameNo++; frame_draw(1 / 60.f); }
+    paused = 1; frame_draw(0); paused = 0;
+    shot("24_field_levels");
+    enter_level(0, 0);
+    helpOpen = 0;
+    {
+        int ids[4], ty[4] = {TT_REPEATER, TT_LANCE, TT_HOWITZER, TT_ARC};
+        float fl[4] = {0.04f, 0.07f, 0.1f, 0.06f};
+        for (int q = 0; q < 4; q++) {
+            ids[q] = place_near(ty[q], 470 + q * 28, 232, -0.4f);
+            if (ids[q] >= 0) { G.tur[ids[q]].ang = G.tur[ids[q]].aim = -0.4f; G.tur[ids[q]].warm = 0; G.tur[ids[q]].flashT = fl[q]; }
+        }
+        if (ids[2] >= 0) {
+            Shell *sh = &G.sh[G.nsh++];
+            Turret *t = &G.tur[ids[2]];
+            sh->sx = t->x; sh->sy = t->y; sh->tx = t->x + 40; sh->ty = t->y - 30; sh->t = 0.35f; sh->T = 0.8f; sh->rad = 7; sh->dmg = 1; sh->src = ids[2]; sh->cluster = 0;
+        }
+        if (ids[0] >= 0) { selTurret = ids[0]; G.tur[ids[0]].rld = 1.3f; G.tur[ids[0]].mag = 0; ST.field = 1; S->dealt = 5000; }
+        camZ = 3; camX = 520; camY = 228; cam_clamp();
+        paused = 1; frame_draw(0); paused = 0;
+        shot("25_muzzle_reload");
+        selTurret = -1;
+    }
+    enter_level(2, 0);
+    helpOpen = 0;
+    {
+        int gt[3] = {TT_GUST, TT_GUST, TT_GUST};
+        auto_place(gt, 3);
+        G.L.started = 1;
+        run_sim(G.L.surges[0].t0 + 12.f);
+        int g = -1;
+        for (int i = 0; i < G.ntur; i++) if (G.tur[i].alive && G.tur[i].type == TT_GUST) { g = i; break; }
+        if (g >= 0) { camZ = 3; camX = G.tur[g].x + cosf(G.tur[g].aim) * 22; camY = G.tur[g].y + sinf(G.tur[g].aim) * 22; cam_clamp(); }
+        for (int k = 0; k < 4; k++) { T += 1 / 60.f; frameNo++; game_update(1 / 60.f); }
+        paused = 1; frame_draw(0); paused = 0;
+        shot("26_gust");
+    }
+    enter_level(0, 0);
+    helpOpen = 0;
+    camZ = 1; cam_clamp();
+    mx = card_x(TT_ARC) + 12; my = BAR_Y + 12;
+    pv_reset(TT_ARC, 0);
+    for (int k = 0; k < 150; k++) pv_step(1 / 60.f);
+    frame_draw(0);
+    shot("27_card_preview_arc");
+    mx = card_x(TT_HOWITZER) + 12;
+    pv_reset(TT_HOWITZER, 0);
+    for (int k = 0; k < 150; k++) pv_step(1 / 60.f);
+    frame_draw(0);
+    shot("28_card_preview_howitzer");
+    scene = SC_TREE;
+    for (int i = 0; i < NNODES; i++)
+        if (!strcmp(NODES[i].key, "lan_dmg")) {
+            int sx, sy;
+            treeX = -200; treeY = -60;
+            node_screen(i, &sx, &sy);
+            mx = sx; my = sy;
+        }
+    pv_reset(TT_LANCE, 0);
+    for (int k = 0; k < 100; k++) pv_step(1 / 60.f);
+    frame_draw(0);
+    shot("29_tree_preview");
+    scene = SC_PLAY;
+    mx = -100; my = -100;
 }
 
 
@@ -2548,16 +3643,19 @@ static void bench(int lv, int mode, int prof, int verbose) {
     for (int i = 0; i < G.ntur; i++) placed += G.tur[i].alive;
     G.L.started = 1;
     double t0 = now_s(), simT = 0;
-    int maxp = 0, steps = 0;
+    int maxp = 0, steps = 0, fbuys = 0;
     while (!G.L.finished && steps < 60 * 900) {
         double a = now_s();
+        if (ST.field && steps % 60 == 0)
+            for (int i = 0; i < G.ntur; i++)
+                if (turret_field_up(i)) { fbuys++; break; }
         game_update(1 / 60.f);
         simT += now_s() - a;
         steps++;
         if (S->np > maxp) maxp = S->np;
         if (verbose && steps % (60 * 5) == 0) {
             printf("  t=%4.0f np=%6d killed=%7.0f absorbed=%6.0f camp=%5.1f%% pel=%d\n", G.L.t, S->np, S->killed, S->absorbed, 100 * G.L.campHP / G.L.campHPMax, G.npel);
-            for (int i = 0; i < G.ntur; i++) if (G.tur[i].alive) printf("    tur %d type %d at %.0f,%.0f warm %.2f cd %.2f hasT %d tgt %.0f,%.0f rate %.2f dmg %.1f range %.0f hp %.0f\n", i, G.tur[i].type, G.tur[i].x, G.tur[i].y, G.tur[i].warm, G.tur[i].cd, G.tur[i].hasT, G.tur[i].tx, G.tur[i].ty, G.tur[i].rate, G.tur[i].dmg, G.tur[i].range, G.tur[i].hp);
+            for (int i = 0; i < G.ntur; i++) if (G.tur[i].alive) printf("    tur %d type %d at %.0f,%.0f warm %.2f cd %.2f hasT %d rate %.2f dmg %.1f range %.0f hp %.0f mag %.0f/%.0f rld %.2f/%.2f idle %.1f\n", i, G.tur[i].type, G.tur[i].x, G.tur[i].y, G.tur[i].warm, G.tur[i].cd, G.tur[i].hasT, G.tur[i].rate, G.tur[i].dmg, G.tur[i].range, G.tur[i].hp, G.tur[i].mag, G.tur[i].magMax, G.tur[i].rld, G.tur[i].rldMax, G.tur[i].idleT);
         }
     }
     int lost = 0;
@@ -2570,7 +3668,7 @@ static void bench(int lv, int mode, int prof, int verbose) {
     for (int i = 0; i < MAXTUR; i++) if (G.tur[i].type >= 0 && G.tur[i].type < TT_COUNT && (G.tur[i].alive || S->kills[i])) { bt[G.tur[i].type] += S->kills[i]; ct[G.tur[i].type] += G.tur[i].alive; }
     printf("      kills by type:");
     for (int t = 0; t < TT_COUNT; t++) if (ct[t] || bt[t] > 0) printf(" %s(x%d)=%.0f", TT_NAME[t], ct[t], bt[t]);
-    printf(" napalm=%u abil=%u\n", S->kills[90], S->kills[64] + S->kills[66]);
+    printf(" napalm=%u abil=%u fieldbuys=%d dealt=%.0f\n", S->kills[90], S->kills[64] + S->kills[66], fbuys, S->dealt);
     (void)t0;
 }
 
@@ -2663,7 +3761,6 @@ int main(int argc, char **argv) {
         rrel = IsMouseButtonReleased(MOUSE_BUTTON_RIGHT);
         wheel = GetMouseWheelMove();
         if (IsKeyPressed(KEY_F11)) { SV.fullscreen = !SV.fullscreen; apply_fullscreen(); }
-        dev_keys();
         float wet = (scene == SC_PLAY || scene == SC_TITLE) ? clampf(S->np / 30000.f, 0, 1) * (scene == SC_TITLE ? 0.5f : 1.f) : 0;
         if (scene == SC_PLAY && (paused || pauseMenu || G.L.finished)) wet *= 0.4f;
         audio_frame(wet);

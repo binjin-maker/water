@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #define GAME_NAME "FLOODLINE"
-#define GAME_VERSION "1.0.3"
+#define GAME_VERSION "1.0.4"
 #define REPO_RAW "https://raw.githubusercontent.com/binjin-maker/water/main/"
 #define EXE_ASSET "FloodlineTD.ex_"
 
@@ -37,7 +37,7 @@ enum { TT_REPEATER, TT_SCORCHER, TT_ARC, TT_LANCE, TT_GUST, TT_HOWITZER, TT_SING
 enum { AB_METEOR, AB_ICEDAM, AB_SKYBOLT, AB_BACKWASH, AB_COUNT };
 enum { CUR_SCRAP, CUR_SEAL, CUR_STAR };
 enum { MODE_NORMAL, MODE_CHALLENGE, MODE_HORDE, MODE_COUNT };
-#define NLEVELS 12
+#define NLEVELS 18
 
 typedef struct { float n, mx, my, ax, ay, sp, pad0, pad1; } Cell;
 typedef struct {
@@ -54,14 +54,15 @@ typedef struct {
     int np;
     float *px, *py, *vx, *vy, *hp, *burn, *heat;
     uint8_t *pt, *alive, *htype;
-    uint8_t cheat[NCELL], chtype[NCELL];
+    uint8_t cheat[NCELL], chtype[NCELL], mud[NCELL];
     int *nxt;
     double killed, absorbed, spawned, campDmg;
-    float erosionMult, speedMult;
+    float erosionMult, speedMult, meltHP;
     int theme;
     float cx[2], cy[2], cr[2]; int ncamp;
     uint32_t kills[96];
     int collapses;
+    double dealt;
     float spl[32][4];
     uint8_t splLava[32];
     int nspl;
@@ -92,7 +93,7 @@ typedef struct {
     float hpMult, dropMult;
     int noWalls, noAbilities, countPenalty;
     float turretHPMult;
-    double totalDrops;
+    double totalDrops, totalHP;
     float t, endT, recede;
     int started, finished, won, perfect;
 } LevelRun;
@@ -100,7 +101,7 @@ typedef struct {
 #define MAXWALLS 128
 #define WALLPIX 200
 typedef struct {
-    int alive, type, user;
+    int alive, type, user, stage;
     float hp, hpMax, life, lifeMax, hitT;
     int x0, y0, x1, y1, n;
     int pix[WALLPIX];
@@ -117,7 +118,8 @@ typedef struct {
     float tx, ty; int hasT;
     float act, actCd, sfxT, spin, retarget, pend;
     float dmg, rate, range, s1, s2, s3;
-    int footCheck, firing;
+    int footCheck, firing, flv;
+    float flashT, mag, magMax, rld, rldMax, idleT, spray, magJ;
 } Turret;
 #define RGBA(r, g, b, a) (((uint32_t)(r) << 24) | ((uint32_t)(g) << 16) | ((uint32_t)(b) << 8) | (uint32_t)(a))
 
@@ -127,13 +129,14 @@ typedef struct {
     int unlocked;
     int buildOwned[3]; int buildUp[3];
     float mastery;
+    int reload;
 } TStat;
 typedef struct { int unlocked; float power, cd, radius; int charges; } AStat;
 typedef struct {
     TStat t[TT_COUNT];
     AStat a[AB_COUNT];
     float campHP, scrap, reinforce, wallHP, moveTime, sandbag, grange, gdmg, regen, bounty, landDur, riprap, woodHP;
-    int walls, headStart, secondWind, deep, woodWalls;
+    int walls, headStart, secondWind, deep, woodWalls, field;
 } Stats;
 extern Stats ST;
 
@@ -167,7 +170,7 @@ extern Save SV;
 typedef struct { float x, y, vx, vy, life, dmg, splash, tdist, trav; int pierce, src; } Pellet;
 typedef struct { float sx, sy, tx, ty, t, T, dmg, rad; int src, cluster; } Shell;
 typedef struct { float x0, y0, x1, y1, life, lifeMax; uint32_t col; int kind, seed; } Line;
-typedef struct { float x, y, vx, vy, life, lifeMax; uint32_t col; int kind; } Fx;
+typedef struct { float x, y, vx, vy, life, lifeMax, ph; uint32_t col; int kind; } Fx;
 typedef struct { float x, y, r, life, lifeMax; int kind; } Ring;
 typedef struct { float x, y, t, T, r, dmg; int kind; } Strike;
 
@@ -192,7 +195,7 @@ typedef struct {
     Fx fx[MAXFX]; int nfx;
     Ring rg[MAXRING]; int nrg;
     Strike st[MAXSTRIKE]; int nst;
-    double runKilled, runAbsorbed;
+    double runKilled, runAbsorbed, fieldSpent;
     float shake, flash, campHitT;
     float sfxCd[32];
     int sfxReq[32];
@@ -246,6 +249,15 @@ int turret_can_place(int type, int cx, int cy);
 int turret_place(int type, int build, int cx, int cy, float aim);
 void turret_remove(int i, int refund);
 int wall_place(int x0, int y0, int x1, int y1, int type, int user, float hp, float life);
+double field_cost(const Turret *t);
+void turret_set_flv(int i, int flv);
+void turret_calc(int type, int build, Turret *t);
+void tstat_base(int t, TStat *o);
+int node_ttype(int i);
+int node_build(int i);
+extern const uint32_t TIER_RGBA[6];
+double field_avail(void);
+int turret_field_up(int i);
 int reinforce_bank(int x0, int y0, int x1, int y1);
 void wall_remove(int i);
 int wall_at(int x, int y);
@@ -268,7 +280,7 @@ extern const int TT_AIMED[TT_COUNT];
 enum {
     SFX_PELLET, SFX_FLAME, SFX_ZAP, SFX_LASER, SFX_MORTAR, SFX_BOOM, SFX_GUST, SFX_VOID,
     SFX_PLACE, SFX_REMOVE, SFX_WALL, SFX_FALL, SFX_METEOR, SFX_ICE, SFX_THUNDER, SFX_BACKWASH,
-    SFX_SURGE, SFX_WIN, SFX_LOSE, SFX_CLICK, SFX_BUY, SFX_DENY, SFX_CAMP, SFX_CRUMBLE, SFX_HOVER, SFX_COUNT
+    SFX_SURGE, SFX_WIN, SFX_LOSE, SFX_CLICK, SFX_BUY, SFX_DENY, SFX_CAMP, SFX_CRUMBLE, SFX_HOVER, SFX_RELOAD, SFX_POWER, SFX_COUNT
 };
 
 #endif
