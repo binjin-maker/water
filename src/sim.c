@@ -484,6 +484,12 @@ static void field_erosion(float dt) {
     }
 }
 
+void sim_refresh_grid(void) {
+    sim_build_lists();
+    par_run(ph_splat, 0);
+    par_run(ph_reduce, 0);
+}
+
 void sim_step(float dt) {
     if ((stepNo++ & 31) == 0 && S->np > 2000) spatial_sort();
     par_run(ph_splat, 0);

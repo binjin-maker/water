@@ -3417,6 +3417,16 @@ static void shots_run(void) {
     shot("29_tree_preview");
     scene = SC_PLAY;
     mx = -100; my = -100;
+    enter_level(18, 0);
+    helpOpen = 0;
+    camZ = 1; camX = MW / 2.f; camY = MH / 2.f;
+    for (int k = 0; k < 10; k++) { T += 1 / 60.f; frameNo++; frame_draw(1 / 60.f); }
+    shot("32_nile_prep");
+    G.L.started = 1;
+    run_sim(G.L.surges[2].t0 + G.L.surges[2].dur);
+    paused = 1; frame_draw(0); paused = 0;
+    shot("33_nile_flood");
+    printf("nile: alive %d absorbed %.0f camp %.0f/%.0f collapses %d t %.0f\n", S->np, S->absorbed, G.L.campHP, G.L.campHPMax, S->collapses, G.L.t);
     enter_level(2, 0);
     helpOpen = 0;
     G.L.started = 1;

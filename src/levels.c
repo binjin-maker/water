@@ -19,6 +19,7 @@ const LevelInfo LEVELS[NLEVELS] = {
     {"FROZEN FALLS", "Two glaciers feed one lake.", THEME_SNOW, "AVALANCHE", "Erosion x2.5, turrets -25% HP"},
     {"CALDERA", "Lava circles the camp. Then it doesn't.", THEME_LAVA, "ERUPTION", "Lava +40% HP, +2 surges"},
     {"THE FLOODGATE", "The reservoir is full. The dam isn't.", THEME_MEADOW, "DAM BREAK", "Surges are twice as big"},
+    {"THE NILE", "A dirt dam holds back a LOT of water. Don't let it through.", THEME_SAND, "FLOOD SEASON", "Drops +50% and 25% tougher"},
 };
 
 typedef struct { float x, y, w; } PP;
@@ -296,6 +297,7 @@ static const SchT SCH[NLEVELS] = {
     {11, 12000, 1.20f, 23, 7, 170, 8400},
     {10, 7000, 1.20f, 24, 7, 330, 8400},
     {13, 14000, 1.19f, 25, 6, 180, 10000},
+    {12, 20000, 1.17f, 28, 7, 700, 14000},
 };
 
 static void lv_meadow(LevelRun *L) {
@@ -600,6 +602,36 @@ static void lv_gate(LevelRun *L) {
     g_beach(MAT_SAND, 2);
 }
 
+static float nile_dam_x(float y, float *th) {
+    float fy = y / (MH - 1);
+    *th = 20.f + 14.f * (1.f - sinf(PI * fy));
+    return 488.f - 16.f * sinf(PI * fy);
+}
+static void lv_nile(LevelRun *L) {
+    g_fill(MAT_SAND);
+    for (int y = 0; y < MH; y++)
+        for (int x = 0; x < MW; x++) {
+            float th, dx = nile_dam_x((float)y, &th);
+            float n = (fbm(x * 0.05f, y * 0.05f, gseed + 5) - 0.5f) * 10.f;
+            int rim = y < 9 + n || y > MH - 10 + n;
+            if (x < dx - th * 0.5f) { if (!rim) g_setbed(x, y); else g_setland(x, y, MAT_ROCK); }
+            else if (x <= dx + th * 0.5f) g_setland(x, y, MAT_DIRT);
+        }
+    PP ch[] = {{502, 156, 30}, {544, 159, 30}, {590, 156, 28}};
+    g_path(ch, 3, 2);
+    for (int k = 0; k < 11; k++) g_disk(70 + frand() * 320, 40 + frand() * 232, 8 + frand() * 13, MAT_DIRT, 3);
+    for (int k = 0; k < 5; k++) add_src(L, 5, 40 + k * 58, 10, 1, 0);
+    add_camp(L, 590, 156, 15);
+}
+static void nile_harden(void) {
+    for (int y = 0; y < MH; y++)
+        for (int x = 400; x < 520; x++) {
+            int p = y * MW + x;
+            float th, dx = nile_dam_x((float)y, &th);
+            if (S->land[p] && S->mat[p] == MAT_DIRT && fabsf(x - dx) <= th * 0.5f + 1.f) S->dur[p] *= 3.f;
+        }
+}
+
 void level_generate_preview(LevelRun *L) {
     memset(L, 0, sizeof *L);
     L->hpMult = 1; L->dropMult = 1; L->turretHPMult = 1;
@@ -657,9 +689,11 @@ void level_generate(int level, int mode, LevelRun *L) {
     case 15: lv_falls(L); break;
     case 16: lv_caldera(L); break;
     case 17: lv_gate(L); break;
+    case 18: lv_nile(L); break;
     default: lv_deluge(L); break;
     }
     g_finish(L);
+    if (level == 18) nile_harden();
     rng_seed(777u + (uint32_t)level * 31u);
     g_decorate(S->theme, level == 3 || level == 8 || level == 12 ? 260 : 420);
     const SchT *sc = &SCH[level];
@@ -673,7 +707,9 @@ void level_generate(int level, int mode, LevelRun *L) {
     L->campHPMax = (float)sc->camp;
     L->scrapPerDrop = 0.01f;
     L->clearBonus = 30 + 25 * level;
-    if (L->nsrc > 1)
+    if (level == 18)
+        for (int i = 0; i < L->nsurges; i++) L->surges[i].srcMask = 0xFF;
+    else if (L->nsrc > 1)
         for (int i = 0; i < L->nsurges; i++) {
             int m = 0;
             if (i % 3 == 2) m = 0xFF;
@@ -701,8 +737,19 @@ void level_generate(int level, int mode, LevelRun *L) {
         case 15: S->erosionMult = 2.5f; L->turretHPMult = 0.75f; break;
         case 16: L->hpMult = 1.4f; break;
         case 17: L->dropMult = 2.f; break;
+        case 18: L->dropMult = 1.5f; L->hpMult = 1.25f; break;
         default: break;
         }
+    }
+    if (level == 18) {
+        float hp = L->surges[0].hp * L->hpMult;
+        for (int y = 0; y < MH; y++)
+            for (int x = 300; x < 470; x++) {
+                int p = y * MW + x;
+                if (S->land[p] || S->solid[p] || hash2(x, y, 913) > 0.5f) continue;
+                sim_spawn(x + 0.5f, y + 0.5f, 0, 0, hp, PT_WATER);
+            }
+        sim_refresh_grid();
     }
     L->campHPMax *= ST.campHP;
     L->campHP = L->campHPMax;
@@ -727,7 +774,7 @@ void level_spawn_update(LevelRun *L, float dt) {
         int guard = 0;
         while (L->spawnAcc[i] >= 1.f && guard++ < 4000) {
             L->spawnAcc[i] -= 1.f;
-            int cands[4], nc = 0;
+            int cands[8], nc = 0;
             for (int k = 0; k < L->nsrc; k++)
                 if (s->srcMask & (1 << k)) cands[nc++] = k;
             if (!nc) cands[nc++] = 0;

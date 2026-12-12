@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #define GAME_NAME "FLOODLINE"
-#define GAME_VERSION "1.1.4"
+#define GAME_VERSION "1.1.5"
 #define REPO_RAW "https://raw.githubusercontent.com/binjin-maker/water/main/"
 #define EXE_ASSET "FloodlineTD.ex_"
 
@@ -37,7 +37,7 @@ enum { TT_REPEATER, TT_SCORCHER, TT_ARC, TT_LANCE, TT_GUST, TT_HOWITZER, TT_SING
 enum { AB_METEOR, AB_ICEDAM, AB_SKYBOLT, AB_BACKWASH, AB_COUNT };
 enum { CUR_SCRAP, CUR_SEAL, CUR_STAR };
 enum { MODE_NORMAL, MODE_CHALLENGE, MODE_HORDE, MODE_COUNT };
-#define NLEVELS 18
+#define NLEVELS 19
 
 typedef struct { float n, mx, my, ax, ay, sp, pad0, pad1; } Cell;
 typedef struct {
@@ -85,7 +85,7 @@ extern const LevelInfo LEVELS[NLEVELS];
 typedef struct {
     int level, mode;
     Camp camps[2]; int ncamps;
-    Source src[4]; int nsrc;
+    Source src[8]; int nsrc;
     Surge surges[24]; int nsurges;
     float spawnAcc[24];
     float campHP, campHPMax;
@@ -261,6 +261,7 @@ void turret_calc(int type, int build, Turret *t);
 void tstat_base(int t, TStat *o);
 int node_ttype(int i);
 Sim *sim_new(void);
+void sim_refresh_grid(void);
 #define PVW 108
 #define PVH 46
 void level_generate_preview(LevelRun *L);
