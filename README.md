@@ -1,0 +1,43 @@
+# FLOODLINE
+
+A tower defense game where the enemy is a real flood. Hundreds of thousands of simulated drops pour downhill toward your camp, piling up, finding gaps and eating the riverbanks as they go. Burn it, shoot it, zap it, blow it back, and hope the ground holds.
+
+![icon](res/icon48.png)
+
+## Download
+
+**[FloodlineTD.ex_](https://github.com/binjin-maker/water/raw/main/FloodlineTD.ex_)** (Windows 10/11, 64-bit)
+
+Rename `FloodlineTD.ex_` to `FloodlineTD.exe` after downloading, then run it. It checks this repo on launch and updates itself automatically.
+
+## The game
+
+- **The flood is a physics sim.** Every speck of blue is a drop with its own HP. Water flows downhill, pools behind obstacles, overflows banks and spills through any gap.
+- **Erosion.** Water eats the banks. Channels widen, islands shrink, and a turret on a crumbling bank falls in. Turrets the flood swallows drown.
+- **7 turrets, 2 builds each:** Repeater, Scorcher, Arc Coil, Lance, Gust, Howitzer, Singularity.
+- **4 abilities:** Meteor, Ice Dam, Skybolt, Backwash.
+- **172 upgrades** in a skill tree, paid in three currencies: Scrap (every drop destroyed), Seals (first clears) and Stars (perfect clears and lifetime milestones). Mastery nodes never cap.
+- **12 levels**, each with a Challenge and a Horde mode: Meadow Creek, Twin Forks, Hex Isles, Canyon Run, Sandbar Delta, Old Dam, The Mire, Magma Vent (lava), Spiral Basin, Glacier Melt (two camps), Archipelago, The Deluge.
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| 1-7 | Pick a turret (press again to switch build) |
+| Left click | Place / aim / select |
+| F | Stone wall (click start, click end) |
+| Z | Remove a barricade / pick up a wall |
+| Q W E R | Abilities |
+| Space | Start the flood / pause |
+| Tab | Game speed x1/x2/x3 |
+| Mouse wheel | Zoom (x1-x3) |
+| Right-drag / arrows | Pan |
+| Right click / Esc | Cancel |
+| M / X | Move / remove the selected turret |
+| F11 | Fullscreen |
+
+## Building
+
+`./build.sh win` cross-compiles the Windows exe with zig (`pip install ziglang`), `./build.sh linux` builds a Linux binary. Pure C + raylib 5.5.
+
+Saves live in `%APPDATA%\Floodline\save.txt`.
