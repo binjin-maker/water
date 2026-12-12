@@ -21,12 +21,12 @@ Rename `FloodlineTD.ex_` to `FloodlineTD.exe` after downloading, then run it. It
 - **Reloads.** The Repeater, Lance and Howitzer fire in bursts, then reload (the little yellow bar). QUICK RELOAD in the skill tree and field upgrades speed it up. Idle guns top up between surges.
 - **On Field Upgrades:** a skill tree unlock that turns the damage you deal to water into a currency. Select a turret and press U to buy its 5 temporary levels one at a time. Each level adds damage, fire rate, HP and reload speed, and visibly rebuilds the turret in its own colors: steel trim, plated legs, armor pods, heavy legs and fins, then gold trim and a crest at level 5.
 - **Turret previews:** hover a turret card (or any turret node in the skill tree) to see its live stats with your upgrade bonuses, plus the real turret with your upgrades defending a tiny map against real water.
-- **Howitzer** is a fixed gun emplacement. It raises its barrel when water comes in range, fires, and lowers it again once the river is clear. Shells go off in a proper fireball with a shockwave and debris. INCENDIARY in the skill tree leaves the blast zone burning.
+- **Howitzer** is a fixed gun emplacement. It turns slowly toward its target, raises its barrel, fires, and lowers it again once the river is clear. TRAVERSE in the skill tree makes it turn faster. Shells go off in a proper fireball with a shockwave and debris. INCENDIARY in the skill tree leaves the blast zone burning.
 - **Geysers** mark where the flood comes from. They bubble before the level starts, spit and shake during the level, rumble before each surge and erupt while it pours. When the flood covers them, the rocks sink and only the water shows.
 - **4 abilities:** Meteor, Ice Dam, Skybolt, Backwash.
 - **Bank reinforcement:** stone-line a riverbank so it barely erodes. It protects turret ground but can't block the flood.
 - **Wood walls:** unlocked with CARPENTRY in the skill tree. They block and steer water, but they're weak and the flood breaks them.
-- **216 upgrades** in a skill tree, paid in three currencies: Scrap (every drop destroyed), Seals (first clears) and Stars (perfect clears and lifetime milestones). Mastery nodes never cap.
+- **217 upgrades** in a skill tree, paid in three currencies: Scrap (every drop destroyed), Seals (first clears) and Stars (perfect clears and lifetime milestones). Mastery nodes never cap.
 - **19 levels**, each with a Challenge and a Horde mode (Horde is 2.5x the drops at full strength): Meadow Creek, Twin Forks, Hex Isles, Canyon Run, Sandbar Delta, Old Dam, The Mire, Magma Vent (lava), Spiral Basin, Glacier Melt (two camps, the ice melts into more water), Archipelago, The Deluge, Switchbacks, Oxbow Bend, Dune Sea, Frozen Falls, Caldera (lava), The Floodgate and the final boss, The Nile: five geysers filling a huge reservoir behind a dirt dam, with your camp on the other side.
 
 ## Controls

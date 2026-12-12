@@ -13,7 +13,7 @@ enum {
     EF_TUNLOCK, EF_TDMG, EF_TRATE, EF_TRANGE, EF_TCOUNT, EF_THP, EF_TS1, EF_TS2, EF_TBUILD, EF_TBUILDUP, EF_TMASTERY,
     EF_AUNLOCK, EF_APOW, EF_ACD, EF_ARAD, EF_ACHG,
     EF_CAMPHP, EF_SCRAP, EF_REINF, EF_WALLS, EF_WALLHP, EF_MOVE, EF_SANDBAG, EF_GRANGE, EF_GDMG, EF_REGEN, EF_BOUNTY,
-    EF_LANDDUR, EF_HEADSTART, EF_DEEP, EF_SECONDWIND, EF_WOOD, EF_WOODN, EF_WOODHP, EF_FIELD, EF_TRELOAD, EF_TINCEND
+    EF_LANDDUR, EF_HEADSTART, EF_DEEP, EF_SECONDWIND, EF_WOOD, EF_WOODN, EF_WOODHP, EF_FIELD, EF_TRELOAD, EF_TINCEND, EF_TTURN
 };
 enum { SH_STAT, SH_UNLOCK, SH_BUILD, SH_ROOT };
 
@@ -23,9 +23,9 @@ static const float TBASE[TT_COUNT][6] = {
     {58, 2.8f, 72, 100, 16, 12},
     {86, 1.25f, 300, 100, 2, 0},
     {760, 1, 56, 130, 24, 0},
-    {120, 0.5f, 160, 110, 9.0f, 0},
+    {120, 0.5f, 160, 110, 8.0f, 0},
     {320, 1.f / 9.f, 100, 130, 4, 30},
-    {900, 1.f, 52, 110, 20.f, 4.0f},
+    {780, 1.f, 62, 110, 20.f, 4.0f},
     {2400, 1.4f, 80, 110, 5.0f, 3.4f},
 };
 static const int TCOUNT0[TT_COUNT] = {4, 2, 1, 1, 1, 1, 1, 1, 1};
@@ -150,7 +150,7 @@ void tree_build(void) {
         snprintf(k, sizeof k, "%s_rate2", TKEY[t]);
         int rate2 = addn(k, "OVERCLOCK", t == TT_SCORCHER || t == TT_GUST || t == TT_CRYO ? "Output +12% per rank" : "Fire rate +12% per rank", CUR_SCRAP, 4, 260 * f, 1.45f, rate, -1, cx + cosf(ang[1]) * R2, cy + sinf(ang[1]) * R2, SH_STAT, EF_TRATE, t, 0.12f);
         snprintf(k, sizeof k, "%s_rng2", TKEY[t]);
-        addn(k, "LONG REACH", "Range +10% per rank", CUR_SCRAP, 3, 280 * f, 1.5f, rng, -1, cx + cosf(ang[2]) * R2, cy + sinf(ang[2]) * R2, SH_STAT, EF_TRANGE, t, 0.10f);
+        int rng2 = addn(k, "LONG REACH", "Range +10% per rank", CUR_SCRAP, 3, 280 * f, 1.5f, rng, -1, cx + cosf(ang[2]) * R2, cy + sinf(ang[2]) * R2, SH_STAT, EF_TRANGE, t, 0.10f);
         snprintf(k, sizeof k, "%s_cnt2", TKEY[t]);
         snprintf(nm, sizeof nm, "LOGISTICS");
         addn(k, nm, "Place one more per level", CUR_SCRAP, 1, 900 * f, 2.0f, cnt, -1, cx + cosf(ang[3]) * R2, cy + sinf(ang[3]) * R2, SH_STAT, EF_TCOUNT, t, 1);
@@ -168,6 +168,8 @@ void tree_build(void) {
         snprintf(nm, sizeof nm, "%s+", TT_BUILD[t][2]);
         addn(k, nm, "Strengthens this build by 25%", CUR_STAR, 1, 1, 1, bB, -1, cx + cosf(bb) * R3, cy + sinf(bb) * R3, SH_BUILD, EF_TBUILDUP, t, 2);
         if (t == TT_HOWITZER) {
+            snprintf(k, sizeof k, "%s_turn", TKEY[t]);
+            addn(k, "TRAVERSE", "Turns 25% faster per rank", CUR_SCRAP, 5, 150 * f, 1.45f, rng2, -1, cx + cosf(ang[3]) * R3, cy + sinf(ang[3]) * R3, SH_STAT, EF_TTURN, t, 0.25f);
             snprintf(k, sizeof k, "%s_fire", TKEY[t]);
             addn(k, "INCENDIARY", "Blasts set the zone on fire for 2s (+1s per rank)", CUR_SCRAP, 3, 300 * f, 1.5f, s1, -1, cx + cosf(ang[5]) * R2, cy + sinf(ang[5]) * R2, SH_STAT, EF_TINCEND, t, 1);
         }
@@ -199,7 +201,7 @@ void tree_build(void) {
     NODES[findk("rep_unl")].rank = 1;
 }
 
-int node_ttype(int i) { Node *n = &NODES[i]; return (n->eff <= EF_TMASTERY || n->eff == EF_TRELOAD || n->eff == EF_TINCEND) ? n->tt : -1; }
+int node_ttype(int i) { Node *n = &NODES[i]; return (n->eff <= EF_TMASTERY || n->eff == EF_TRELOAD || n->eff == EF_TINCEND || n->eff == EF_TTURN) ? n->tt : -1; }
 int node_build(int i) { Node *n = &NODES[i]; return (n->eff == EF_TBUILD || n->eff == EF_TBUILDUP) ? (int)n->val : -1; }
 
 void tstat_base(int t, TStat *o) {
@@ -294,6 +296,7 @@ void stats_compute(void) {
         case EF_FIELD: ST.field = 1; break;
         case EF_TRELOAD: ST.t[t].reload += n->rank; break;
         case EF_TINCEND: ST.t[t].incend = 1.f + r; break;
+        case EF_TTURN: ST.t[t].turn = v * r; break;
         }
     }
     ST.riprap = wallMul;

@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #define GAME_NAME "FLOODLINE"
-#define GAME_VERSION "1.1.8"
+#define GAME_VERSION "1.1.9"
 #define REPO_RAW "https://raw.githubusercontent.com/binjin-maker/water/main/"
 #define EXE_ASSET "FloodlineTD.ex_"
 
@@ -134,7 +134,7 @@ typedef struct {
     int buildOwned[3]; int buildUp[3];
     float mastery;
     int reload;
-    float incend;
+    float incend, turn;
 } TStat;
 typedef struct { int unlocked; float power, cd, radius; int charges; } AStat;
 typedef struct {

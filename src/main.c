@@ -1856,7 +1856,7 @@ static void scene_title(float dt) {
     TBIG(title, tx, ty, sz, (Color){110, 200, 255, 255});
     EndScissorMode();
     for (int k = 0; k < tw; k += 3) R(tx + k, (int)(wl + sinf(k * 0.15f + T * 3) * 1.5f), 3, 1, (Color){220, 244, 255, 200});
-    TC("TOWER DEFENSE AGAINST A REAL FLOOD", SW / 2, ty + 56, UI_TEXT);
+    TC("TOWER DEFENSE AGAINST A FLOOD", SW / 2, ty + 56, UI_TEXT);
     int bx = SW / 2 - 70, by = 156;
     if (button(bx, by, 140, 20, "PLAY", 1, (Color){40, 110, 70, 255})) { g_sfxMute = 0; scene = SC_LEVELS; }
     if (button(bx, by + 26, 140, 18, "SKILL TREE", 1, UI_PANEL2)) { g_sfxMute = 0; scene = SC_TREE; }
@@ -2042,6 +2042,7 @@ static const char *const IC_CRATE[7] = {".MMMMM.", "MmmmmmM", "MmMnMmM", "Mmnnnm
 static const char *const IC_SHIELD[7] = {".lllll.", "lwllllg", "lwllllg", "lllllgg", ".lllgg.", "..lgg..", "...g..."};
 static const char *const IC_BULWARK[7] = {".bbbbb.", "bcbbbbB", "bcbybbB", "bbyyybB", ".bbybB.", "..bbB..", "...B..."};
 static const char *const IC_CROWN[7] = {".......", "y..y..y", "yy.y.yy", "yyyyyyy", "yYrYrYy", "YYYYYYY", "......."};
+static const char *const IC_TURN[7] = {".wwwww.", "w.....w", "ww...ww", ".......", "...c...", "..ccc..", "...c..."};
 static const char *const IC_RELOAD[7] = {"..ccc.c", ".c...cc", "c...ccc", "c......", "c.....c", ".c...c.", "..ccc.."};
 static const char *const IC_BURST[7] = {"y..y..y", ".y.y.y.", "..yoy..", "yyowoyy", "..yoy..", ".y.y.y.", "y..y..y"};
 static const char *const IC_PIERCE[7] = {"...M...", "...M.w.", "...M..w", "lllllll", "...M..w", "...M.w.", "...M..."};
@@ -2146,7 +2147,7 @@ static const char *const *node_icon(int idx) {
         static const char *const *SP[TT_COUNT][2] = {{IC_BURST, IC_PIERCE}, {IC_CONE, IC_FLAME}, {IC_BATTERY, IC_ZIGZAG}, {IC_LENS, IC_TWIN}, {IC_BLADES, IC_SPIRAL}, {IC_BOMB, IC_FUSE}, {IC_HOURGL, IC_WELL}, {IC_RADIUS, IC_HGLASS}, {IC_RADIUS, IC_LEAF}};
         static const struct { const char *k; const char *const *ic; } T1[] = {
             {"dmg", IC_BULLET}, {"dmg2", IC_SHELL}, {"rate", IC_CHEV}, {"rate2", IC_BOLT}, {"rng", IC_RANGE}, {"rng2", IC_ARROW},
-            {"cnt", IC_PLUS1}, {"cnt2", IC_CRATE}, {"hp", IC_SHIELD}, {"hp2", IC_BULWARK}, {"mast", IC_CROWN}, {"rld", IC_RELOAD}, {"fire", IC_FLAME},
+            {"cnt", IC_PLUS1}, {"cnt2", IC_CRATE}, {"hp", IC_SHIELD}, {"hp2", IC_BULWARK}, {"mast", IC_CROWN}, {"rld", IC_RELOAD}, {"fire", IC_FLAME}, {"turn", IC_TURN},
         };
         if (!strcmp(u, "s1")) return SP[n->tt][0];
         if (!strcmp(u, "s2")) return SP[n->tt][1];

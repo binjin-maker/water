@@ -17,10 +17,10 @@ void rng_seed(uint32_t s) { rs = s ? s : 1; }
 #define VMAX 95.f
 #define FRICT 1.0f
 #define PICB 0.12f
-#define K_BANK 1.6f
-#define K_SCOUR 0.18f
-#define K_SHEAR 0.4f
-#define K_FIELD 0.55f
+#define K_BANK 4.8f
+#define K_SCOUR 0.54f
+#define K_SHEAR 1.2f
+#define K_FIELD 1.65f
 
 static const float ERODK[MAT_COUNT] = {1.0f, 1.0f, 2.2f, 1.35f, 0.0f, 1.5f, 0.35f, 0.3f};
 float erod_of(int m) { return ERODK[m]; }

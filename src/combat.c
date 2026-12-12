@@ -237,7 +237,7 @@ void obj_impact(int so, int id, int pix, float sp, int lava) {
         if (id < 0 || id >= MAXTUR) return;
         Turret *t = &G.tur[id];
         if (!t->alive || t->fall > 0) return;
-        t->hp -= sp * 0.00035f * (lava ? 3.f : 1.f);
+        t->hp -= sp * 0.0014f * (lava ? 3.f : 1.f);
         t->hitT = 0.15f;
         S->dur[pix] -= sp * 0.4f * erod_of(S->mat[pix]) * S->erosionMult * (S->reinf[pix] ? 0.18f : 1.f);
         if (S->dur[pix] <= 0 && S->land[pix]) terrain_collapse(pix);
@@ -245,7 +245,7 @@ void obj_impact(int so, int id, int pix, float sp, int lava) {
         if (id < 0 || id >= MAXWALLS) return;
         Wall *w = &G.walls[id];
         if (!w->alive) return;
-        w->hp -= sp * 0.00022f * (lava ? 2.f : 1.f) * (so == SO_ICE && lava ? 3.f : 1.f);
+        w->hp -= sp * 0.00022f * (lava ? 2.f : 1.f) * (so == SO_ICE ? (lava ? 3.f : 1.f) : 2.f);
         w->hitT = 0.1f;
         uint32_t dc = so == SO_BARR ? RGBA(150, 104, 60, 255) : so == SO_ICE ? RGBA(214, 242, 255, 255) : RGBA(150, 150, 158, 255);
         if ((xr() & 255) == 0 && G.nfx < MAXFX - 100) {
@@ -522,12 +522,8 @@ static void t_cryo(Turret *t, int ti, float dt) {
         w->frz += froze;
     }
     for (int k = 0; k < 8; k++) {
-        float a = t->ang + frands() * half * 0.9f, sp = R * (1.4f + frand() * 1.2f), o = frand() * 2;
-        fx_add(ox + ca * o, oy + sa * o, cosf(a) * sp, sinf(a) * sp, 0.25f + frand() * 0.35f, (k & 1) ? RGBA(236, 250, 255, 255) : RGBA(150, 214, 255, 255), 18);
-    }
-    for (int k = 0; k < 2; k++) {
-        float a = t->ang + frands() * half * 0.7f, sp = R * (1.1f + frand() * 0.9f);
-        fx_add(ox, oy, cosf(a) * sp, sinf(a) * sp, 0.45f + frand() * 0.35f, RGBA(214, 238, 255, 255), 17);
+        float a = t->ang + frands() * half * 0.9f, sp = R * (2.2f + frand() * 1.3f), o = frand() * 2;
+        fx_add(ox + ca * o, oy + sa * o, cosf(a) * sp, sinf(a) * sp, 0.35f + frand() * 0.3f, (k & 1) ? RGBA(236, 250, 255, 255) : RGBA(150, 214, 255, 255), 18);
     }
     if ((xr() & 3) == 0) {
         float a = t->ang + frands() * half, sp = R * (1.2f + frand());
@@ -1054,23 +1050,34 @@ static void t_gust(Turret *t, int ti, float dt) {
     t->firing = any;
 }
 
+static int water_near(float x, float y) {
+    int cx = (int)(x / GS), cy = (int)(y / GS);
+    for (int j = cy - 2; j <= cy + 2; j++)
+        for (int i = cx - 2; i <= cx + 2; i++)
+            if (i >= 0 && j >= 0 && i < GW && j < GH && S->g[j * GW + i].n >= 1.f) return 1;
+    return 0;
+}
+
 static void t_howitzer(Turret *t, int ti, float dt) {
     t->scanT -= dt;
     t->tgtT += dt;
     float tx, ty;
     if (t->scanT <= 0) {
-        t->scanT = 0.25f;
-        if (find_dense(t->x, t->y, 22, t->range, &tx, &ty)) { t->tgx = tx; t->tgy = ty; t->tgtT = 0; }
+        t->scanT = 0.5f;
+        if (t->tgtT < 1.4f && water_near(t->tgx, t->tgy) && sq(t->tgx - t->x) + sq(t->tgy - t->y) <= sq(t->range)) t->tgtT = 0;
+        else if (find_dense(t->x, t->y, 22, t->range, &tx, &ty)) { t->tgx = tx; t->tgy = ty; t->tgtT = 0; }
     }
     int want = t->tgtT < 1.4f;
     t->elev = want ? fminf(1.f, t->elev + dt / 0.55f) : fmaxf(0.f, t->elev - dt / 0.8f);
-    if (want) t->ang = turn_to(t->ang, atan2f(t->tgy - t->y, t->tgx - t->x), 4.f * dt);
-    if (!want || t->elev < 1.f || t->cd > 0 || t->rld > 0) return;
-    if (!find_dense(t->x, t->y, 22, t->range, &tx, &ty)) { t->tgtT = 9.f; t->cd = 0.25f; return; }
-    t->tgx = tx; t->tgy = ty; t->tgtT = 0;
+    float ta = atan2f(t->tgy - t->y, t->tgx - t->x), da = ta - t->ang;
+    while (da > PI) da -= 2 * PI;
+    while (da < -PI) da += 2 * PI;
+    if (want) t->ang = turn_to(t->ang, ta, 0.8f * (1.f + ST.t[TT_HOWITZER].turn) * (1.f + 0.1f * t->flv) * (t->build == 2 ? 0.8f : 1.f) * dt);
+    if (!want || t->elev < 1.f || t->cd > 0 || t->rld > 0 || fabsf(da) > 0.06f) return;
+    if (!water_near(t->tgx, t->tgy)) { t->scanT = 0; return; }
+    tx = t->tgx; ty = t->tgy;
     t->cd += 1.f / t->rate;
     use_ammo(t);
-    t->ang = atan2f(ty - t->y, tx - t->x);
     if (G.nsh >= MAXSHELL) return;
     Shell *s = &G.sh[G.nsh++];
     float mxp = t->x + cosf(t->ang) * 5.f, myp = t->y + sinf(t->ang) * 5.f;
@@ -1539,7 +1546,7 @@ static void update_fx(float dt) {
         case 15: break;
         case 16: f->vx *= 0.96f; f->vy = f->vy * 0.97f - 4 * dt; break;
         case 17: f->vx *= 0.93f; f->vy *= 0.93f; break;
-        case 18: f->vx *= 0.92f; f->vy *= 0.92f; break;
+        case 18: f->vx *= 0.965f; f->vy *= 0.965f; break;
         default: break;
         }
     }
