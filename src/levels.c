@@ -97,6 +97,16 @@ static void g_disk(float cx, float cy, float r, int mat, float wob) {
             }
         }
 }
+static void g_patch(float cx, float cy, float r, int mat, float wob) {
+    int R = (int)(r + wob + 2);
+    for (int y = (int)cy - R; y <= (int)cy + R; y++)
+        for (int x = (int)cx - R; x <= (int)cx + R; x++) {
+            if (x < 0 || y < 0 || x >= MW || y >= MH || !S->land[y * MW + x]) continue;
+            float d = sqrtf(sq(x - cx) + sq(y - cy));
+            float rr = r + (fbm(x * 0.07f, y * 0.07f, gseed + 11) - 0.5f) * wob * 2;
+            if (d < rr) S->mat[y * MW + x] = (uint8_t)mat;
+        }
+}
 static void g_rect_noise(int x0, int y0, int x1, int y1, int mat, float wob) {
     for (int y = y0 - (int)wob; y <= y1 + (int)wob; y++)
         for (int x = x0 - (int)wob; x <= x1 + (int)wob; x++) {
@@ -189,7 +199,7 @@ static void g_decorate(int theme, int count) {
             if (r < 0.5f && stamp_ok(x, y, 3, 3)) stamp(STAMP_DEAD, 3, 3, x, y);
             else if (stamp_ok(x, y, 3, 3)) stamp(STAMP_ROCK, 3, 3, x, y);
         } else if (theme == THEME_SAND) {
-            if (r < 0.25f && stamp_ok(x, y, 3, 3)) stamp(STAMP_BUSH, 3, 3, x, y);
+            if ((r < 0.25f || (m == MAT_GRASS && r < 0.7f)) && stamp_ok(x, y, 3, 3)) stamp(STAMP_BUSH, 3, 3, x, y);
             else if (r < 0.5f && stamp_ok(x, y, 3, 3)) stamp(STAMP_ROCK, 3, 3, x, y);
         } else if (theme == THEME_CANYON) {
             if (m == MAT_GRASS && r < 0.6f && stamp_ok(x, y, 5, 5)) stamp(STAMP_TREE, 5, 5, x, y);
@@ -203,7 +213,7 @@ static void g_decorate(int theme, int count) {
     for (int k = 0; k < count * 3; k++) {
         int x = (int)(frand() * MW), y = (int)(frand() * MH), p = y * MW + x;
         if (!S->land[p] || S->deco[p] || S->mat[p] == MAT_ROCK) continue;
-        if (theme == THEME_MEADOW || theme == THEME_MARSH) S->deco[p] = (uint8_t)(frand() < 0.5f ? 8 : 9);
+        if (theme == THEME_MEADOW || theme == THEME_MARSH || (theme == THEME_SAND && S->mat[p] == MAT_GRASS)) S->deco[p] = (uint8_t)(frand() < 0.5f ? 8 : 9);
         else if (theme == THEME_LAVA && (xr() & 7) == 0) S->deco[p] = 10;
     }
 }
@@ -348,7 +358,7 @@ static void lv_delta(LevelRun *L) {
     g_path(m, 3, 3); g_path(b1, 5, 3); g_path(b2, 5, 3); g_path(b3, 5, 3); g_path(x1, 2, 2); g_path(x2, 3, 2);
     for (int k = 0; k < 18; k++) {
         float x = 200 + frand() * 400, y = 20 + frand() * 260;
-        g_disk(x, y, 6 + frand() * 10, MAT_GRASS, 3);
+        g_patch(x, y, 6 + frand() * 10, MAT_GRASS, 3);
     }
     add_src(L, 5, 16, 9, 1, 0.4f);
     add_camp(L, 586, 262, 15);
@@ -529,8 +539,8 @@ static void lv_dunes(LevelRun *L) {
     PP x3[] = {{420, 200, 9}, {560, 160, 9}};
     g_path(a, 6, 3); g_path(b, 6, 3); g_path(c, 6, 3); g_path(d, 5, 3);
     g_path(x1, 2, 2); g_path(x2, 2, 2); g_path(x3, 2, 2);
-    for (int k = 0; k < 7; k++) g_disk(60 + frand() * 520, 40 + frand() * 230, 7 + frand() * 9, MAT_GRASS, 3);
-    for (int k = 0; k < 6; k++) g_disk(60 + frand() * 520, 40 + frand() * 230, 4 + frand() * 6, MAT_ROCK, 3);
+    for (int k = 0; k < 7; k++) g_patch(60 + frand() * 520, 40 + frand() * 230, 7 + frand() * 9, MAT_GRASS, 3);
+    for (int k = 0; k < 6; k++) g_patch(60 + frand() * 520, 40 + frand() * 230, 4 + frand() * 6, MAT_ROCK, 3);
     add_src(L, 150, 5, 9, 0, 1);
     add_src(L, 420, 5, 9, 0, 1);
     add_camp(L, 562, 282, 15);

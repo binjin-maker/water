@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #define GAME_NAME "FLOODLINE"
-#define GAME_VERSION "1.0.6"
+#define GAME_VERSION "1.0.7"
 #define REPO_RAW "https://raw.githubusercontent.com/binjin-maker/water/main/"
 #define EXE_ASSET "FloodlineTD.ex_"
 
@@ -201,6 +201,8 @@ typedef struct {
     Strike st[MAXSTRIKE]; int nst;
     double runKilled, runAbsorbed, fieldSpent;
     float shake, flash, campHitT;
+    int osEvents;
+    float osX, osY;
     float sfxCd[32];
     int sfxReq[32];
 } Game;
@@ -290,7 +292,7 @@ extern const int TT_AIMED[TT_COUNT];
 enum {
     SFX_PELLET, SFX_FLAME, SFX_ZAP, SFX_LASER, SFX_MORTAR, SFX_BOOM, SFX_GUST, SFX_VOID,
     SFX_PLACE, SFX_REMOVE, SFX_WALL, SFX_FALL, SFX_METEOR, SFX_ICE, SFX_THUNDER, SFX_BACKWASH,
-    SFX_SURGE, SFX_WIN, SFX_LOSE, SFX_CLICK, SFX_BUY, SFX_DENY, SFX_CAMP, SFX_CRUMBLE, SFX_HOVER, SFX_RELOAD, SFX_POWER, SFX_COUNT
+    SFX_SURGE, SFX_WIN, SFX_LOSE, SFX_CLICK, SFX_BUY, SFX_DENY, SFX_CAMP, SFX_CRUMBLE, SFX_HOVER, SFX_RELOAD, SFX_POWER, SFX_SPLASH, SFX_COUNT
 };
 
 #endif

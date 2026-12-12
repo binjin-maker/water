@@ -510,7 +510,6 @@ static const uint8_t TIERC[5][4][3] = {
     {{212, 252, 255}, {74, 218, 250}, {22, 136, 196}, {10, 70, 122}},
     {{255, 204, 255}, {234, 94, 252}, {152, 40, 186}, {82, 16, 110}},
 };
-static Color tier_col(int lv, int s) { const uint8_t *c = TIERC[lv - 1][s]; return (Color){c[0], c[1], c[2], 255}; }
 static int composeFlv;
 
 static void spr_decode(const char *const *rows, uint8_t *out) {
@@ -665,15 +664,19 @@ static void ft_power(int t, int lvl) {
     if (yb > FC + 1) fgset(x, yb - 1, ACC[t]);
 }
 
+static const uint8_t FACC[TT_COUNT] = {SPR_I_REDH, SPR_I_F4, SPR_I_EW, SPR_I_REDH, SPR_I_WB3, SPR_I_F4, SPR_I_PUH};
+
 static void ft_field_shape(int t, int lv) {
-    uint8_t H = TIER_I(lv, 0), B = TIER_I(lv, 1), D = TIER_I(lv, 2), K = TIER_I(lv, 3);
+    int gold = lv >= 5;
+    uint8_t H = gold ? SPR_I_GOLDH : SPR_I_STEEL, B = gold ? SPR_I_GOLD : SPR_I_STEELD, D = gold ? SPR_I_GOLDD : SPR_I_STEELK;
     if (disc_type(t)) {
         float r0 = t == TT_ARC ? 7.6f : 5.4f, r1 = t == TT_ARC ? 9.1f : 6.9f;
         for (int y = 0; y < SPR_N; y++)
             for (int x = 0; x < SPR_N; x++) {
                 float dx = x - FC + 0.f, dy = y - FC + 0.f, d = sqrtf(dx * dx + dy * dy);
                 if (d < r0 || d > r1 || !c_body(fgget(x, y))) continue;
-                fgset(x, y, dy < -1.5f ? H : dy > 1.5f ? D : B);
+                float sec = fmodf(atan2f(dy, dx) + 2 * PI, PI / 4) / (PI / 4);
+                if (sec < 0.62f) fgset(x, y, dy < -1.5f ? H : dy > 1.5f ? D : B);
             }
     } else {
         for (int x = 3; x <= 12; x++) {
@@ -681,7 +684,7 @@ static void ft_field_shape(int t, int lv) {
             while (yt < FC && !c_body(fgget(x, yt))) yt++;
             while (yb > FC && !c_body(fgget(x, yb))) yb--;
             if (yt < FC - 1) fgset(x, yt, e ? B : H);
-            if (yb > FC + 1) fgset(x, yb, e ? K : D);
+            if (yb > FC + 1) fgset(x, yb, e ? D : B);
         }
     }
     if (lv < 2) return;
@@ -690,7 +693,7 @@ static void ft_field_shape(int t, int lv) {
         for (int k = 0; k < 8; k++) {
             float a = k * PI / 4 + PI / 8;
             int x = (int)lroundf(FC + cosf(a) * rr), y = (int)lroundf(FC + sinf(a) * rr);
-            if (c_body(fgget(x, y))) fgset(x, y, k < 4 ? B : H);
+            if (c_body(fgget(x, y))) fgset(x, y, H);
         }
     } else {
         for (int x = 4; x <= 11; x += 7) {
@@ -698,7 +701,7 @@ static void ft_field_shape(int t, int lv) {
             while (yt < FC && !c_body(fgget(x, yt))) yt++;
             while (yb > FC && !c_body(fgget(x, yb))) yb--;
             if (yt < FC - 2) fgset(x, yt + 1, H);
-            if (yb > FC + 2) fgset(x, yb - 1, B);
+            if (yb > FC + 2) fgset(x, yb - 1, H);
         }
     }
     if (lv < 3 || t == TT_ARC) return;
@@ -706,58 +709,51 @@ static void ft_field_shape(int t, int lv) {
     while (yt < FC && !c_body(fgget(FC, yt))) yt++;
     while (yb > FC && !c_body(fgget(FC, yb))) yb--;
     for (int x = FC - 3; x <= FC + 3; x++) {
-        int e = x == FC - 3 || x == FC + 3, m = abs(x - FC) <= 1;
-        if (yt >= 3) { fgset(x, yt - 2, e ? B : H); fgset(x, yt - 1, e ? D : m ? H : B); }
-        if (yb <= SPR_N - 4) { fgset(x, yb + 1, e ? D : m ? H : B); fgset(x, yb + 2, e ? K : D); }
+        int e = x == FC - 3 || x == FC + 3;
+        if (yt >= 3) { fgset(x, yt - 2, e ? B : H); fgset(x, yt - 1, e ? D : B); }
+        if (yb <= SPR_N - 4) { fgset(x, yb + 1, e ? D : B); fgset(x, yb + 2, D); }
     }
-    if (yt >= 3) fgset(FC, yt - 1, lv >= 5 ? SPR_I_PUW : SPR_I_EW);
-    if (yb <= SPR_N - 4) fgset(FC, yb + 1, lv >= 5 ? SPR_I_PUW : SPR_I_EW);
+    uint8_t L = gold ? SPR_I_EW : FACC[t];
+    if (yt >= 3) fgset(FC, yt - 1, L);
+    if (yb <= SPR_N - 4) fgset(FC, yb + 1, L);
+    if (lv >= 5) {
+        if (yt >= 4) { fgset(FC, yt - 3, H); fgset(FC - 2, yt - 3, B); fgset(FC + 2, yt - 3, B); }
+        if (yb <= SPR_N - 5) fgset(FC, yb + 3, D);
+    }
     if (lv < 4) return;
     for (int y = FC - 2; y <= FC + 2; y++) {
         int bx = 0;
         while (bx < FC && !c_body(fgget(bx, y))) bx++;
-        if (bx >= 2 && bx < FC) fgset(bx - 1, y, ((y - FC) & 1) ? D : (y == FC ? H : B));
+        if (bx >= 2 && bx < FC) fgset(bx - 1, y, ((y - FC) & 1) ? D : B);
     }
+    uint8_t o[SPR_N * SPR_N];
+    memcpy(o, fg, sizeof o);
+    for (int y = 0; y < SPR_N; y++)
+        for (int x = 0; x < SPR_N; x++) {
+            if (!c_leg(o[y * SPR_N + x])) continue;
+            int nx = x < FC ? x + 1 : x - 1;
+            if (nx >= 0 && nx < SPR_N && !o[y * SPR_N + nx]) fgset(nx, y, SPR_I_LEG);
+        }
 }
 
 static void ft_field_color(int t, int lv) {
-    uint8_t H = TIER_I(lv, 0), B = TIER_I(lv, 1), D = TIER_I(lv, 2), K = TIER_I(lv, 3);
+    int gold = lv >= 5;
     if (lv >= 2) {
-        fg_remap(SPR_I_LEG, D); fg_remap(SPR_I_BRLEG, D);
-        fg_remap(SPR_I_LEGT, H); fg_remap(SPR_I_BRLEGT, H); fg_remap(SPR_I_GOLD, H);
+        fg_remap(SPR_I_LEG, SPR_I_STEELK); fg_remap(SPR_I_BRLEG, SPR_I_STEELK);
+        uint8_t tip = gold ? SPR_I_GOLDH : SPR_I_STEEL;
+        fg_remap(SPR_I_LEGT, tip); fg_remap(SPR_I_BRLEGT, tip); fg_remap(SPR_I_GOLD, tip);
     }
-    if (lv >= 3 && t == TT_ARC) { fg_remap(SPR_I_EB, B); fg_remap(SPR_I_EW, H); fg_remap(SPR_I_EY, H); }
     if (lv >= 4) {
         switch (t) {
-        case TT_REPEATER:
-            for (int y = 0; y < SPR_N; y++)
-                for (int x = 12; x < SPR_N; x++) {
-                    uint8_t q = fgget(x, y);
-                    if (q == SPR_I_STEEL) fgset(x, y, B); else if (q == SPR_I_STEELD) fgset(x, y, D); else if (q == SPR_I_STEELK) fgset(x, y, K);
-                }
-            fg_remap(SPR_I_RED, B); fg_remap(SPR_I_REDH, H); fg_remap(SPR_I_REDW, SPR_I_EW);
-            break;
-        case TT_SCORCHER: fg_remap(SPR_I_F1, K); fg_remap(SPR_I_F2, D); fg_remap(SPR_I_F3, B); fg_remap(SPR_I_F4, H); fg_remap(SPR_I_STEEL, B); fg_remap(SPR_I_STEELD, D); break;
-        case TT_ARC: fg_remap(SPR_I_CU, B); fg_remap(SPR_I_CUH, H); fg_remap(SPR_I_CUD, D); break;
-        case TT_LANCE: fg_remap(SPR_I_RED, B); fg_remap(SPR_I_REDH, H); fg_remap(SPR_I_REDD, D); fg_remap(SPR_I_REDW, SPR_I_EW); fg_remap(SPR_I_PK, B); fg_remap(SPR_I_PKH, H); break;
-        case TT_GUST: fg_remap(SPR_I_WB, B); fg_remap(SPR_I_WB2, D); fg_remap(SPR_I_WB3, H); break;
-        case TT_HOWITZER:
-            for (int y = 0; y < SPR_N; y++)
-                for (int x = 0; x < SPR_N; x++) {
-                    if (sq(x - 11.f) + sq(y - (float)FC) > 4.9f * 4.9f) continue;
-                    uint8_t q = fgget(x, y);
-                    if (q == SPR_I_MBH || q == SPR_I_STEEL || q == SPR_I_GOLDH) fgset(x, y, H); else if (q == SPR_I_MB) fgset(x, y, B); else if (q == SPR_I_MBD) fgset(x, y, D);
-                }
-            break;
-        case TT_SINGULARITY: fg_remap(SPR_I_PU, B); fg_remap(SPR_I_PUH, H); fg_remap(SPR_I_PUD, D); break;
+        case TT_REPEATER: fg_remap(SPR_I_RED, SPR_I_REDH); break;
+        case TT_SCORCHER: fg_remap(SPR_I_F1, SPR_I_F2); fg_remap(SPR_I_F2, SPR_I_F3); break;
+        case TT_ARC: fg_remap(SPR_I_CUD, SPR_I_CU); break;
+        case TT_LANCE: fg_remap(SPR_I_REDD, SPR_I_RED); break;
+        case TT_GUST: fg_remap(SPR_I_WB2, SPR_I_WB); break;
+        case TT_SINGULARITY: fg_remap(SPR_I_PUD, SPR_I_PU); break;
         }
     }
-    if (lv >= 5) {
-        fg_remap(SPR_I_NAVYH, H); fg_remap(SPR_I_NAVYM, B); fg_remap(SPR_I_NAVY, D); fg_remap(SPR_I_NAVYD, K);
-        fg_remap(SPR_I_BRASSH, H); fg_remap(SPR_I_BRASS, B); fg_remap(SPR_I_BRASSD, D); fg_remap(SPR_I_BRASSO, K);
-        fg_remap(SPR_I_MBH, H); fg_remap(SPR_I_MB, B); fg_remap(SPR_I_MBD, D); fg_remap(SPR_I_MBO, K);
-        fg_remap(SPR_I_GOLDH, H); fg_remap(SPR_I_GOLDD, K);
-    }
+    if (gold) { fg_remap(SPR_I_STEELK, SPR_I_GOLDD); fg_remap(SPR_I_NAVYH, SPR_I_GOLDH); fg_remap(SPR_I_BRASSH, SPR_I_GOLDH); fg_remap(SPR_I_MBH, SPR_I_GOLDH); }
 }
 
 static void ft_mastery(void) {
@@ -1057,36 +1053,27 @@ static void cam_clamp(void) {
     camY = roundf(camY * camZ) / camZ;
 }
 
-static void field_aura(const Turret *t, int i, int ix, int iy) {
-    Color c = tier_col(t->flv, 1);
-    float p = 0.5f + 0.5f * sinf((float)T * 3.f + i * 1.7f), lv = (float)(t->flv - 3);
-    BeginBlendMode(BLEND_ADDITIVE);
-    DrawCircleGradient(ix, iy, 12.f + lv * 2.f + p * 2.f, CA(c, 0.2f + 0.08f * lv + 0.1f * p), CA(c, 0));
-    EndBlendMode();
+static Color field_col(int lv, int dark) {
+    if (lv >= 5) return dark ? (Color){170, 120, 30, 255} : (Color){255, 222, 110, 255};
+    return dark ? (Color){110, 116, 132, 255} : (Color){222, 228, 240, 255};
 }
 
 static void field_extras(const Turret *t, int i, int ix, int iy) {
-    if (t->flv >= 4) {
-        Color c = tier_col(t->flv, 0), g = tier_col(t->flv, 1);
-        int n = t->flv == 5 ? 3 : 2;
-        BeginBlendMode(BLEND_ADDITIVE);
-        for (int k = 0; k < n; k++) {
-            float a = (float)T * 2.4f + i + k * 2 * PI / n, r = 12.f;
-            float x = ix + 0.5f + cosf(a) * r, y = iy + 0.5f + sinf(a) * r * 0.7f;
-            DrawCircleGradient((int)x, (int)y, 3.5f, CA(g, 0.55f), CA(g, 0));
-            for (int j = 1; j <= 3; j++) {
-                float a2 = a - j * 0.2f;
-                R((int)(ix + 0.5f + cosf(a2) * r), (int)(iy + 0.5f + sinf(a2) * r * 0.7f), 1, 1, CA(g, 0.6f - j * 0.15f));
-            }
-            R((int)x, (int)y, 1, 1, c);
+    if (t->flv >= 5) {
+        for (int k = 0; k < 2; k++) {
+            uint32_t h = hsh((int)floorf((float)T * 2.5f) + k * 7, i, 41);
+            float ph = fmodf((float)T * 2.5f, 1.f), a = (h & 255) / 255.f * 2 * PI, r = 7.f + (h >> 8 & 7);
+            int x = ix + (int)lroundf(cosf(a) * r), y = iy + (int)lroundf(sinf(a) * r * 0.8f);
+            Color c = CA((Color){255, 236, 160, 255}, sinf(PI * ph));
+            R(x, y, 1, 1, c);
+            if (ph > 0.3f && ph < 0.7f) { R(x - 1, y, 1, 1, CA(c, 0.5f)); R(x + 1, y, 1, 1, CA(c, 0.5f)); R(x, y - 1, 1, 1, CA(c, 0.5f)); R(x, y + 1, 1, 1, CA(c, 0.5f)); }
         }
-        EndBlendMode();
     }
     int w = t->flv * 3 - 1, x0 = ix - w / 2;
     R(x0 - 1, iy + 12, w + 2, 4, (Color){10, 12, 22, 200});
     for (int k = 0; k < t->flv; k++) {
-        R(x0 + k * 3, iy + 13, 2, 1, tier_col(t->flv, 0));
-        R(x0 + k * 3, iy + 14, 2, 1, tier_col(t->flv, 2));
+        R(x0 + k * 3, iy + 13, 2, 1, field_col(t->flv, 0));
+        R(x0 + k * 3, iy + 14, 2, 1, field_col(t->flv, 1));
     }
 }
 
@@ -1301,7 +1288,6 @@ static void draw_world_objects(void) {
         d -= SPR_ANG * floorf(d / SPR_ANG + 0.5f);
         if (fabsf(d) > 0.75f) angIdx[i] = ang_index(t->ang);
         int ix = (int)floorf(t->x), iy = (int)floorf(t->y), fr = turret_frame(t->type, t->build, t->spin, t->firing);
-        if (t->flv >= 3 && t->fall <= 0) field_aura(t, i, ix, iy);
         if (t->flv > 0) turret_blit_fv(t->type, t->build, t->flv, fr, angIdx[i], ix, (int)floorf(t->y + dy), al);
         else turret_blit(t->type, t->build, fr, angIdx[i], ix, (int)floorf(t->y + dy), al);
         if (t->fall <= 0) {
@@ -1390,14 +1376,13 @@ static void draw_world_objects(void) {
         }
         if (g->kind == 6) {
             BeginBlendMode(BLEND_ADDITIVE);
-            DrawCircleGradient((int)g->x, (int)g->y, g->r, (Color){255, 246, 210, (unsigned char)(230 * (1 - k))}, (Color){255, 170, 60, 0});
+            DrawCircleGradient((int)g->x, (int)g->y, g->r, (Color){255, 246, 210, (unsigned char)(190 * (1 - k))}, (Color){255, 170, 60, 0});
             EndBlendMode();
             continue;
         }
         if (g->kind == 7) {
-            float rr = g->r * (0.5f + 1.9f * k);
-            DrawCircleLines((int)g->x, (int)g->y, rr, (Color){255, 244, 220, (unsigned char)(180 * (1 - k))});
-            DrawCircleLines((int)g->x, (int)g->y, rr - 1.f, (Color){255, 200, 140, (unsigned char)(90 * (1 - k))});
+            float rr = g->r * (0.5f + 1.2f * k);
+            DrawCircleLines((int)g->x, (int)g->y, rr, (Color){255, 240, 214, (unsigned char)(120 * (1 - k))});
             continue;
         }
         Color c = g->kind == 0 ? (Color){255, 170, 70, 255} : g->kind == 1 ? (Color){200, 236, 255, 255} : g->kind == 2 ? (Color){255, 255, 200, 255} : g->kind == 5 ? (Color){150, 228, 255, 255} : (Color){190, 130, 255, 255};
@@ -1477,6 +1462,8 @@ static void draw_world_objects(void) {
         else c.a = (unsigned char)(c.a * fminf(1, k * 3));
         if (f->kind == 1 && k > 0.5f) sz = 2;
         if (f->kind == 13 && k > 0.45f) sz = 2;
+        if (f->kind == 14 && k > 0.3f) sz = 2;
+        if (f->kind == 15) { sz = 2; c.a = (unsigned char)(110 * fminf(1.f, k * 2.f)); R((int)f->x - 1, (int)f->y - 1, 2, 2, c); continue; }
         R((int)f->x - sz / 2, (int)f->y - sz / 2, sz, sz, c);
     }
     for (int i = 0; i < G.nln; i++) {
@@ -2780,11 +2767,11 @@ static void turret_panel(void) {
     }
     if (fl) {
         snprintf(b, sizeof b, "FIELD LV %d", t->flv);
-        TS(b, x + 5, yy, t->flv ? tier_col(t->flv, 0) : UI_DIM);
+        TS(b, x + 5, yy, t->flv ? field_col(t->flv, 0) : UI_DIM);
         for (int q = 0; q < 5; q++) {
             int px = x + w - 46 + q * 8;
             R(px, yy + 1, 6, 6, UI_EDGE);
-            if (q < t->flv) { R(px + 1, yy + 2, 4, 2, tier_col(q + 1, 0)); R(px + 1, yy + 4, 4, 2, tier_col(q + 1, 2)); }
+            if (q < t->flv) { R(px + 1, yy + 2, 4, 2, field_col(t->flv, 0)); R(px + 1, yy + 4, 4, 2, field_col(t->flv, 1)); }
         }
         yy += 11;
         if (t->flv < 5) {
@@ -2795,12 +2782,12 @@ static void turret_panel(void) {
                 if (!turret_field_up(selTurret)) { sfx_play(SFX_DENY); say("Not enough damage dealt yet"); }
             }
             if (in(x + 4, yy, w - 8, 14)) {
-                tip(tier_col(t->flv + 1, 0), "FIELD LV %d", t->flv + 1);
+                tip(field_col(t->flv + 1, 0), "FIELD LV %d", t->flv + 1);
                 tip(UI_TEXT, "+25%% damage  +12%% fire rate  +25%% HP");
                 tip(UI_TEXT, "+5%% range  faster reload  new look");
                 tip(UI_DIM, "Costs %s damage dealt. Lasts this level.", fmtn(c));
             }
-        } else TS("MAXED OUT", x + w / 2 - TW("MAXED OUT") / 2, yy + 3, tier_col(5, 0));
+        } else TS("MAXED OUT", x + w / 2 - TW("MAXED OUT") / 2, yy + 3, field_col(5, 0));
     }
     int bw = TT_AIMED[t->type] ? 40 : 60;
     if (button(x + 4, y + h - 18, bw, 14, "MOVE", 1, UI_PANEL2) || IsKeyPressed(KEY_M)) {
@@ -3427,6 +3414,19 @@ static void shots_run(void) {
     shot("29_tree_preview");
     scene = SC_PLAY;
     mx = -100; my = -100;
+    enter_level(2, 0);
+    helpOpen = 0;
+    G.L.started = 1;
+    run_sim(G.L.surges[1].t0 + G.L.surges[1].dur * 0.5f);
+    {
+        int e0 = G.osEvents, guard = 0;
+        while (G.osEvents == e0 && guard++ < 600) { T += 1 / 60.f; frameNo++; game_update(1 / 60.f); }
+        for (int k = 0; k < 5; k++) { T += 1 / 60.f; frameNo++; game_update(1 / 60.f); }
+        camZ = 3; camX = G.osX; camY = G.osY; cam_clamp();
+        paused = 1; frame_draw(0); paused = 0;
+        shot("31_oversplash");
+        printf("oversplash shot at %.0f,%.0f events %d\n", G.osX, G.osY, G.osEvents);
+    }
     enter_level(0, 0);
     helpOpen = 0;
     G.L.started = 1;
@@ -3523,7 +3523,7 @@ static void bench(int lv, int mode, int prof, int verbose) {
     for (int i = 0; i < MAXTUR; i++) if (G.tur[i].type >= 0 && G.tur[i].type < TT_COUNT && (G.tur[i].alive || S->kills[i])) { bt[G.tur[i].type] += S->kills[i]; ct[G.tur[i].type] += G.tur[i].alive; }
     printf("      kills by type:");
     for (int t = 0; t < TT_COUNT; t++) if (ct[t] || bt[t] > 0) printf(" %s(x%d)=%.0f", TT_NAME[t], ct[t], bt[t]);
-    printf(" napalm=%u abil=%u fieldbuys=%d dealt=%.0f\n", S->kills[90], S->kills[64] + S->kills[66], fbuys, S->dealt);
+    printf(" napalm=%u abil=%u fieldbuys=%d dealt=%.0f oversplash=%d\n", S->kills[90], S->kills[64] + S->kills[66], fbuys, S->dealt, G.osEvents);
     (void)t0;
 }
 

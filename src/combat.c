@@ -416,7 +416,7 @@ static void tstats(int type, int build, Turret *t) {
         t->dmg *= 1.f + 0.25f * l; t->rate *= 1.f + 0.12f * l; t->range *= 1.f + 0.05f * l; t->hpMax *= 1.f + 0.25f * l;
     }
     static const float FIRE_T[TT_COUNT] = {10.f, 0, 0, 8.f, 0, 12.f, 0};
-    static const float RELOAD_T[TT_COUNT] = {2.0f, 0, 0, 2.8f, 0, 4.0f, 0};
+    static const float RELOAD_T[TT_COUNT] = {2.0f, 0, 0, 2.8f, 0, 3.4f, 0};
     t->magMax = 0;
     if (FIRE_T[type] > 0) {
         t->magMax = fmaxf(2.f, roundf(t->rate * FIRE_T[type] * (t->magJ > 0 ? t->magJ : 1.f)));
@@ -424,7 +424,7 @@ static void tstats(int type, int build, Turret *t) {
     }
 }
 
-const uint32_t TIER_RGBA[6] = {0, RGBA(232, 150, 70, 255), RGBA(214, 222, 240, 255), RGBA(255, 210, 70, 255), RGBA(90, 230, 255, 255), RGBA(238, 104, 255, 255)};
+const uint32_t TIER_RGBA[6] = {0, RGBA(214, 220, 236, 255), RGBA(214, 220, 236, 255), RGBA(230, 236, 250, 255), RGBA(240, 244, 255, 255), RGBA(255, 220, 110, 255)};
 void turret_calc(int type, int build, Turret *t) {
     memset(t, 0, sizeof *t);
     t->type = type; t->build = build;
@@ -898,6 +898,88 @@ static void foot_check(int ti) {
     if (land < tot * 0.62f || rl < rt * 0.22f) turret_start_fall(ti, 0);
 }
 
+#define OS_T 2.6f
+static uint8_t osCd[NCELL];
+static int osScan;
+static float osTok;
+
+static void oversplash_event(float wx, float wy, float dx, float dy, float str, int lava) {
+    G.osEvents++;
+    float px = -dy, py = dx, lx = wx + dx * 4.f, ly = wy + dy * 4.f;
+    G.osX = lx; G.osY = ly;
+    int n = 10 + (int)(14 * str);
+    uint32_t c0 = lava ? RGBA(255, 200, 100, 255) : RGBA(236, 248, 255, 255), c1 = lava ? RGBA(240, 110, 40, 255) : RGBA(130, 196, 252, 255);
+    for (int k = 0; k < n && G.nfx < MAXFX - 120; k++) {
+        float sp = 22.f + frand() * (24.f + 30.f * str), j = frands() * 18.f;
+        fx_add(wx + frands() * 2.f, wy + frands() * 2.f, dx * sp + px * j, dy * sp + py * j - 34.f - frand() * (26.f + 30.f * str), 0.45f + frand() * 0.3f, (k % 3) ? c0 : c1, 14);
+    }
+    for (int k = 0; k < 4; k++) fx_add(wx + frands() * 2.f, wy + frands() * 2.f, frands() * 10.f + dx * 8.f, frands() * 10.f + dy * 8.f, 0.3f, c0, 2);
+    ring_add(lx, ly, 3.f + 3.f * str, 0.35f, 1);
+    float R = 3.f + 3.f * str, mul = (0.5f + str) * (lava ? 2.f : 1.f);
+    for (int k = 0; k < 4 + (int)(6 * str) && G.nfx < MAXFX - 120; k++) {
+        float a = frand() * 2 * PI, d = sqrtf(frand()) * (R + 2.f);
+        int qx = (int)(lx + cosf(a) * d), qy = (int)(ly + sinf(a) * d);
+        if (qx >= 0 && qy >= 0 && qx < MW && qy < MH && S->land[qy * MW + qx]) fx_add((float)qx, (float)qy, 0, 0, 1.2f + frand() * 0.8f, lava ? RGBA(120, 40, 20, 255) : RGBA(24, 56, 110, 255), 15);
+    }
+    for (int i = 0; i < G.ntur; i++) {
+        Turret *t = &G.tur[i];
+        if (!t->alive || t->fall > 0 || sq(t->x - lx) + sq(t->y - ly) > sq(R + 6.f)) continue;
+        t->hp -= (3.f + 0.02f * t->hpMax) * mul;
+        t->hitT = 0.15f;
+    }
+    int lastWall = -1, R0 = (int)ceilf(R);
+    for (int yy = (int)ly - R0; yy <= (int)ly + R0; yy++)
+        for (int xx = (int)lx - R0; xx <= (int)lx + R0; xx++) {
+            if (xx < 0 || yy < 0 || xx >= MW || yy >= MH || sq(xx - lx) + sq(yy - ly) > R * R) continue;
+            int p = yy * MW + xx, so = S->solid[p];
+            if ((so == SO_WALL || so == SO_BARR || so == SO_ICE) && S->obj[p] != lastWall) { lastWall = S->obj[p]; obj_impact(so, S->obj[p], p, 9000.f * mul, lava); continue; }
+            if (!S->land[p] || so) continue;
+            S->dur[p] -= (2.f + 5.f * str) * erod_of(S->mat[p]) * S->erosionMult * (S->reinf[p] ? 0.18f : 1.f);
+            if (S->dur[p] <= 0) terrain_collapse(p);
+        }
+    if (G.sfxCd[SFX_SPLASH] <= 0) { sfx_play(SFX_SPLASH); G.sfxCd[SFX_SPLASH] = 0.18f; }
+}
+
+static void oversplash_update(float dt) {
+    osTok = fminf(6.f, osTok + dt * 4.f);
+    int rows = GH / 3 + 1, lava = S->theme == THEME_LAVA;
+    for (int r = 0; r < rows && osTok >= 1.f; r++) {
+        int cy = (osScan + r) % GH;
+        if (cy < 1 || cy >= GH - 1) continue;
+        for (int cx = 1; cx < GW - 1; cx++) {
+            int c = cy * GW + cx;
+            if (osCd[c]) { osCd[c]--; continue; }
+            const Cell *g = &S->g[c];
+            if (g->n < 0.9f) continue;
+            float vx = g->mx / g->n, vy = g->my / g->n;
+            float bi = -1e9f, bx = 0, by = 0;
+            int nland = 0;
+            for (int ny = -1; ny <= 1; ny++)
+                for (int nx = -1; nx <= 1; nx++) {
+                    if (!nx && !ny) continue;
+                    int q = (cy + ny) * 2 * MW + (cx + nx) * 2, nl = S->land[q] + S->land[q + 1] + S->land[q + MW] + S->land[q + MW + 1];
+                    if (nl < 3) continue;
+                    nland++;
+                    float il = 1.f / sqrtf((float)(nx * nx + ny * ny)), ux = nx * il, uy = ny * il, imp = ux * vx + uy * vy;
+                    if (imp > bi) { bi = imp; bx = ux; by = uy; }
+                }
+            if (!nland) continue;
+            float P = g->n * (1.f + fmaxf(0.f, bi) / 22.f) * (nland >= 5 ? 1.25f : 1.f);
+            if (P < OS_T || frand() > (P - OS_T) * 0.6f) continue;
+            osTok -= 1.f;
+            float str = clampf((P - OS_T) / 3.f, 0, 1);
+            oversplash_event(cx * 2 + 1.f, cy * 2 + 1.f, bx, by, str, lava);
+            osCd[c] = 40;
+            for (int ny = -2; ny <= 2; ny++)
+                for (int nx = -2; nx <= 2; nx++) {
+                    int q = (cy + ny) * GW + cx + nx;
+                    if (cy + ny >= 0 && cy + ny < GH && cx + nx >= 0 && cx + nx < GW && osCd[q] < 20) osCd[q] = 20;
+                }
+        }
+    }
+    osScan = (osScan + rows) % GH;
+}
+
 void firezone_add(float x, float y, float r, float life) {
     int id = G.nfz;
     if (id >= MAXFZ) {
@@ -934,19 +1016,19 @@ static void explode(float x, float y, float r, float dmg, int src, int big) {
     heat_set(HT_BLAST, 1.f);
     int k = dmg_disk(x, y, r, dmg, src, 1.f, 50.f, big ? 30 : 12);
     (void)k;
-    ring_add(x, y, r * 1.5f, 0.1f, 6);
-    ring_add(x, y, r * 1.05f, 0.5f, 4);
-    ring_add(x, y, r, 0.35f, 0);
-    ring_add(x, y, r, 0.28f, 7);
-    for (int i = 0; i < (big ? 14 : 8); i++) {
-        float a = frand() * 2 * PI, sp = 40 + frand() * 70;
+    ring_add(x, y, r * (big ? 1.3f : 0.95f), big ? 0.09f : 0.07f, 6);
+    ring_add(x, y, r * (big ? 1.0f : 0.85f), big ? 0.45f : 0.36f, 4);
+    ring_add(x, y, r, 0.3f, 0);
+    ring_add(x, y, r * 0.9f, 0.24f, 7);
+    for (int i = 0; i < (big ? 12 : 7); i++) {
+        float a = frand() * 2 * PI, sp = 30 + frand() * 50;
         int land = (int)x >= 0 && (int)y >= 0 && (int)x < MW && (int)y < MH && S->head[(int)y * MW + (int)x] < 0;
         fx_add(x + cosf(a) * r * 0.3f, y + sinf(a) * r * 0.3f, cosf(a) * sp, sinf(a) * sp - 40, 0.45f + frand() * 0.3f, land ? RGBA(110, 84, 56, 255) : RGBA(170, 214, 250, 255), 13);
     }
-    G.shake = fminf(G.shake + (big ? 0.25f : 0.12f), 0.6f);
+    G.shake = fminf(G.shake + (big ? 0.2f : 0.06f), 0.5f);
     if (src >= 0 && src < MAXTUR && G.tur[src].type == TT_HOWITZER && ST.t[TT_HOWITZER].incend > 0) firezone_add(x, y, r * 0.85f, ST.t[TT_HOWITZER].incend);
-    for (int i = 0; i < (big ? 40 : 18); i++) {
-        float a = frand() * 2 * PI, sp = 20 + frand() * (big ? 90 : 60);
+    for (int i = 0; i < (big ? 40 : 10); i++) {
+        float a = frand() * 2 * PI, sp = 20 + frand() * (big ? 90 : 45);
         fx_add(x, y, cosf(a) * sp, sinf(a) * sp, 0.3f + frand() * 0.35f, RGBA(255, 170, 60, 255), 3);
     }
     for (int i = 0; i < (big ? 10 : 4); i++) {
@@ -1177,6 +1259,8 @@ static void update_fx(float dt) {
         case 11: f->vx *= 0.985f; f->vy *= 0.985f; break;
         case 12: f->vx *= 0.96f; f->vy = f->vy * 0.96f + 14 * dt; break;
         case 13: f->vx *= 0.97f; f->vy += 160 * dt; break;
+        case 14: f->vx *= 0.985f; f->vy += 150 * dt; break;
+        case 15: break;
         default: break;
         }
     }
@@ -1205,7 +1289,7 @@ void combat_update(float dt) {
         if (t->hitT > 0) t->hitT -= dt;
         if (t->sfxT > 0) t->sfxT -= dt;
         if (t->flashT > 0) t->flashT -= dt;
-        if (t->flv >= 4 && frand() < dt * (t->flv == 5 ? 7.f : 3.f)) fx_add(t->x + frands() * 7, t->y + frands() * 5, frands() * 3, -8 - frand() * 8, 0.8f + frand() * 0.5f, TIER_RGBA[t->flv], 1);
+        if (t->flv >= 5 && frand() < dt * 2.5f) fx_add(t->x + frands() * 7, t->y + frands() * 5, frands() * 3, -8 - frand() * 6, 0.7f + frand() * 0.4f, TIER_RGBA[5], 1);
         if (ST.regen > 0 && t->hp < t->hpMax) t->hp = fminf(t->hpMax, t->hp + t->hpMax * 0.01f * ST.regen * dt);
         if (t->hp <= 0) { turret_start_fall(ti, 1); continue; }
         if (t->footCheck || ((ti + (int)(G.L.t * 4)) % 8 == 0)) { t->footCheck = 0; foot_check(ti); if (t->fall > 0) continue; }
@@ -1291,6 +1375,9 @@ void game_start_level(int level, int mode) {
     G.wallsUsed = 0;
     G.woodUsed = 0;
     G.npel = G.nsh = G.nln = G.nfx = G.nrg = G.nst = G.nfz = 0;
+    G.osEvents = 0;
+    osTok = 0;
+    memset(osCd, 0, sizeof osCd);
     G.backwashT = 0;
     G.secondWindUsed = 0;
     G.runKilled = G.runAbsorbed = 0;
@@ -1347,6 +1434,7 @@ void game_update(float dt) {
             uint32_t col = S->splLava[k] ? RGBA(255, 176, 70, 255) : ((xr() & 1) ? RGBA(206, 238, 255, 255) : RGBA(120, 190, 250, 255));
             for (int j = 0; j < 2; j++) fx_add(q[0], q[1], q[2] * 0.6f + frands() * 26, q[3] * 0.6f + frands() * 26, 0.25f + frand() * 0.25f, col, 2);
         }
+        oversplash_update(dt);
         combat_update(dt);
         L->campHP = L->campHPMax - (float)S->campDmg * (1.f - ST.sandbag);
         G.runKilled = S->killed;
