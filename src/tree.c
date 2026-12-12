@@ -25,17 +25,19 @@ static const float TBASE[TT_COUNT][6] = {
     {760, 1, 56, 130, 24, 0},
     {120, 0.5f, 160, 110, 9.0f, 0},
     {320, 1.f / 9.f, 100, 130, 4, 30},
+    {2000, 1.25f, 72, 110, 6.5f, 5.0f},
+    {2400, 1.25f, 80, 110, 9.0f, 3.4f},
 };
-static const int TCOUNT0[TT_COUNT] = {4, 2, 1, 1, 1, 1, 1};
-static const int TSEAL[TT_COUNT] = {0, 1, 2, 2, 1, 2, 3};
+static const int TCOUNT0[TT_COUNT] = {4, 2, 1, 1, 1, 1, 1, 1, 1};
+static const int TSEAL[TT_COUNT] = {0, 1, 2, 2, 1, 2, 3, 2, 2};
 static const int ASEAL[AB_COUNT] = {1, 1, 2, 2};
-static const float TF[TT_COUNT] = {1.0f, 1.25f, 1.5f, 1.5f, 1.3f, 1.8f, 2.4f};
+static const float TF[TT_COUNT] = {1.0f, 1.25f, 1.5f, 1.5f, 1.3f, 1.8f, 2.4f, 1.6f, 1.6f};
 static const float AF[AB_COUNT] = {1.2f, 1.3f, 1.6f, 1.9f};
-static const float TCX[TT_COUNT] = {140, 270, 420, 340, 270, 430, 580};
-static const float TCY[TT_COUNT] = {0, -165, -245, 20, 160, 235, 0};
+static const float TCX[TT_COUNT] = {140, 270, 420, 340, 270, 430, 580, 640, 640};
+static const float TCY[TT_COUNT] = {0, -165, -245, 20, 160, 235, 0, -300, 300};
 static const float ACX[AB_COUNT] = {20, 140, 270, 420};
 static const float ACY[AB_COUNT] = {250, 310, 360, 400};
-static const char *TKEY[TT_COUNT] = {"rep", "sco", "arc", "lan", "gus", "how", "sin"};
+static const char *TKEY[TT_COUNT] = {"rep", "sco", "arc", "lan", "gus", "how", "sin", "cry", "see"};
 static const char *AKEY[AB_COUNT] = {"met", "ice", "sky", "bwa"};
 
 typedef struct { const char *n1, *d1; float v1; int m1; const char *n2, *d2; float v2; int m2; } Spec;
@@ -47,6 +49,8 @@ static const Spec TSPEC[TT_COUNT] = {
     {"WIDE BLADES", "Fan cone +12% wider", 0.12f, 5, "TURBINE", "Push strength +15%", 0.15f, 5},
     {"PAYLOAD", "Blast radius +10%", 0.10f, 5, "QUICK FUSE", "Shell flight time -10%", 0.10f, 3},
     {"STABLE VOID", "Void lasts 12% longer", 0.12f, 5, "GRAVITY WELL", "Pull radius +10%", 0.10f, 5},
+    {"BIG CHILL", "Ice chunks +0.4 radius", 0.4f, 5, "PERMAFROST", "Ice lasts 15% longer", 0.15f, 5},
+    {"WIDE SPREAD", "Seed burst +0.5 radius", 0.5f, 5, "FERTILIZER", "Seeded water turns to grass 10% faster", 0.10f, 5},
 };
 
 static int addn(const char *key, const char *name, const char *desc, int cur, int maxr, float c0, float cm,
@@ -109,6 +113,8 @@ void tree_build(void) {
         if (t == TT_ARC) parent = prevUnl[TT_SCORCHER];
         if (t == TT_HOWITZER) parent = prevUnl[TT_GUST];
         if (t == TT_SINGULARITY) parent = prevUnl[TT_LANCE];
+        if (t == TT_CRYO) parent = prevUnl[TT_ARC];
+        if (t == TT_SEED) parent = prevUnl[TT_HOWITZER];
         snprintf(k, sizeof k, "%s_unl", TKEY[t]);
         snprintf(d, sizeof d, "%s", TT_DESC[t]);
         int unl = addn(k, TT_NAME[t], d, CUR_SEAL, 1, (float)TSEAL[t], 1, parent, -1, cx, cy, SH_UNLOCK, EF_TUNLOCK, t, 1);
@@ -117,9 +123,12 @@ void tree_build(void) {
         if (t == TT_SCORCHER) { dn = "FUEL MIX"; rn = "HEAT"; dd = "Burn damage +12% per rank"; rd = "Burn damage +8% per rank"; }
         if (t == TT_GUST) { dn = "PUSH"; rn = "MOTOR"; dd = "Push strength +12% per rank"; rd = "Push strength +8% per rank"; }
         if (t == TT_SINGULARITY) { dn = "APPETITE"; rn = "RECHARGE"; dd = "Swallows 12% more per second"; rd = "Void reopens 8% sooner"; }
+        if (t == TT_CRYO) { dn = "FREEZE"; dd = "Freezes 12% more water per shot"; }
+        if (t == TT_SEED) { dn = "SEEDS"; dd = "Seeds 12% more water per shot"; }
         float R1 = 42, R2 = 70, R3 = 98;
         float ang[7];
-        for (int i = 0; i < 7; i++) ang[i] = -PI / 2 + i * (2 * PI / 7);
+        float sg = t == TT_SEED ? -1.f : 1.f;
+        for (int i = 0; i < 7; i++) ang[i] = sg * (-PI / 2 + i * (2 * PI / 7));
         snprintf(k, sizeof k, "%s_dmg", TKEY[t]);
         int dmg = addn(k, dn, dd, CUR_SCRAP, 8, 40 * f, 1.35f, unl, -1, cx + cosf(ang[0]) * R1, cy + sinf(ang[0]) * R1, SH_STAT, EF_TDMG, t, 0.12f);
         snprintf(k, sizeof k, "%s_rate", TKEY[t]);
@@ -147,7 +156,7 @@ void tree_build(void) {
         addn(k, nm, "Place one more per level", CUR_SCRAP, 1, 900 * f, 2.0f, cnt, -1, cx + cosf(ang[3]) * R2, cy + sinf(ang[3]) * R2, SH_STAT, EF_TCOUNT, t, 1);
         snprintf(k, sizeof k, "%s_hp2", TKEY[t]);
         addn(k, "BULWARK", "Turret HP +40% per rank", CUR_SCRAP, 3, 260 * f, 1.5f, hp, -1, cx + cosf(ang[4]) * R2, cy + sinf(ang[4]) * R2, SH_STAT, EF_THP, t, 0.4f);
-        float ba = (ang[5] + ang[6]) * 0.5f, bb = ang[6] + (2 * PI / 7) * 0.5f;
+        float ba = (ang[5] + ang[6]) * 0.5f, bb = ang[6] + sg * (2 * PI / 7) * 0.5f;
         snprintf(k, sizeof k, "%s_ba", TKEY[t]);
         int bA = addn(k, TT_BUILD[t][1], TT_BUILD_DESC[t][1], CUR_STAR, 1, 2, 1, s1, -1, cx + cosf(ba) * R2, cy + sinf(ba) * R2, SH_BUILD, EF_TBUILD, t, 1);
         snprintf(k, sizeof k, "%s_bb", TKEY[t]);
@@ -309,6 +318,8 @@ void stats_compute(void) {
         case TT_GUST: s->s1 *= 1 + sp->v1 * s1n[t]; s->dmg *= 1 + sp->v2 * s2n[t]; break;
         case TT_HOWITZER: s->s1 *= 1 + sp->v1 * s1n[t]; s->s2 = fminf(0.5f, sp->v2 * s2n[t]); break;
         case TT_SINGULARITY: s->s1 *= 1 + sp->v1 * s1n[t]; s->s2 *= 1 + sp->v2 * s2n[t]; break;
+        case TT_CRYO: s->s1 += sp->v1 * s1n[t]; s->s2 *= 1 + sp->v2 * s2n[t]; break;
+        case TT_SEED: s->s1 += sp->v1 * s1n[t]; s->s2 *= fmaxf(0.4f, 1 - sp->v2 * s2n[t]); break;
         }
         if (ST.deep) s->count += 1;
     }

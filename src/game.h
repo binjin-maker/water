@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #define GAME_NAME "FLOODLINE"
-#define GAME_VERSION "1.1.6"
+#define GAME_VERSION "1.1.7"
 #define REPO_RAW "https://raw.githubusercontent.com/binjin-maker/water/main/"
 #define EXE_ASSET "FloodlineTD.ex_"
 
@@ -32,8 +32,8 @@ enum { MAT_BED, MAT_GRASS, MAT_SAND, MAT_DIRT, MAT_ROCK, MAT_SNOW, MAT_BASALT, M
 enum { SO_NONE, SO_ROCK, SO_WALL, SO_BARR, SO_ICE, SO_TURRET };
 enum { THEME_MEADOW, THEME_SAND, THEME_CANYON, THEME_MARSH, THEME_LAVA, THEME_SNOW };
 enum { PT_WATER, PT_LAVA };
-enum { HT_FIRE, HT_LASER, HT_ELEC, HT_BLAST };
-enum { TT_REPEATER, TT_SCORCHER, TT_ARC, TT_LANCE, TT_GUST, TT_HOWITZER, TT_SINGULARITY, TT_COUNT };
+enum { HT_FIRE, HT_LASER, HT_ELEC, HT_BLAST, HT_SEED };
+enum { TT_REPEATER, TT_SCORCHER, TT_ARC, TT_LANCE, TT_GUST, TT_HOWITZER, TT_SINGULARITY, TT_CRYO, TT_SEED, TT_COUNT };
 enum { AB_METEOR, AB_ICEDAM, AB_SKYBOLT, AB_BACKWASH, AB_COUNT };
 enum { CUR_SCRAP, CUR_SEAL, CUR_STAR };
 enum { MODE_NORMAL, MODE_CHALLENGE, MODE_HORDE, MODE_COUNT };
@@ -52,14 +52,15 @@ typedef struct {
     float gT[NCELL], gS[NCELL];
     uint8_t gSolid[NCELL];
     int np;
-    float *px, *py, *vx, *vy, *hp, *burn, *heat;
-    uint8_t *pt, *alive, *htype;
+    float *px, *py, *vx, *vy, *hp, *burn, *heat, *seed;
+    uint8_t *pt, *alive, *htype, *sown;
     uint8_t cheat[NCELL], chtype[NCELL], mud[NCELL];
     int *nxt;
     double killed, absorbed, spawned, campDmg;
     float erosionMult, speedMult, meltHP;
     int theme;
     float cx[2], cy[2], cr[2]; int ncamp;
+    float sx[8], sy[8]; int nsx;
     uint32_t kills[96];
     int collapses;
     double dealt;
@@ -103,7 +104,8 @@ typedef struct {
 typedef struct {
     int alive, type, user, stage;
     float hp, hpMax, life, lifeMax, hitT;
-    int x0, y0, x1, y1, n;
+    int x0, y0, x1, y1, n, frz;
+    float frzHp;
     int pix[WALLPIX];
 } Wall;
 
@@ -120,6 +122,7 @@ typedef struct {
     float dmg, rate, range, s1, s2, s3;
     int footCheck, firing, flv;
     float flashT, mag, magMax, rld, rldMax, idleT, spray, magJ, gsc;
+    float elev, scanT, tgtT, tgx, tgy;
 } Turret;
 #define RGBA(r, g, b, a) (((uint32_t)(r) << 24) | ((uint32_t)(g) << 16) | ((uint32_t)(b) << 8) | (uint32_t)(a))
 
@@ -227,6 +230,7 @@ int sim_spawn(float x, float y, float vx, float vy, float hp, int type);
 void sim_build_lists(void);
 void terrain_collapse(int p);
 void terrain_dirty(int p);
+void sim_grow(int i);
 float erod_of(int mat);
 void sim_compute_fields(void);
 
@@ -296,7 +300,7 @@ extern const int TT_AIMED[TT_COUNT];
 enum {
     SFX_PELLET, SFX_FLAME, SFX_ZAP, SFX_LASER, SFX_MORTAR, SFX_BOOM, SFX_GUST, SFX_VOID,
     SFX_PLACE, SFX_REMOVE, SFX_WALL, SFX_FALL, SFX_METEOR, SFX_ICE, SFX_THUNDER, SFX_BACKWASH,
-    SFX_SURGE, SFX_WIN, SFX_LOSE, SFX_CLICK, SFX_BUY, SFX_DENY, SFX_CAMP, SFX_CRUMBLE, SFX_HOVER, SFX_RELOAD, SFX_POWER, SFX_SPLASH, SFX_COUNT
+    SFX_SURGE, SFX_WIN, SFX_LOSE, SFX_CLICK, SFX_BUY, SFX_DENY, SFX_CAMP, SFX_CRUMBLE, SFX_HOVER, SFX_RELOAD, SFX_POWER, SFX_SPLASH, SFX_STEAM, SFX_COUNT
 };
 
 #endif

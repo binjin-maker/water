@@ -223,6 +223,8 @@ static const float DURB[MAT_COUNT] = {10, 50, 22, 40, 1e9f, 32, 170, 220};
 
 static void g_finish(LevelRun *L) {
     S->ncamp = L->ncamps;
+    S->nsx = L->nsrc;
+    for (int k = 0; k < L->nsrc; k++) { S->sx[k] = L->src[k].x; S->sy[k] = L->src[k].y; }
     for (int k = 0; k < L->ncamps; k++) {
         S->cx[k] = L->camps[k].x; S->cy[k] = L->camps[k].y; S->cr[k] = L->camps[k].r;
     }

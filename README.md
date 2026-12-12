@@ -15,23 +15,25 @@ Rename `FloodlineTD.ex_` to `FloodlineTD.exe` after downloading, then run it. It
 - **The flood is a physics sim.** Every speck of blue is a drop with its own HP. Water flows downhill, pools behind obstacles, overflows banks and spills through any gap.
 - **Oversplash.** Water forced through a narrow channel or slamming into a bend splashes up over the bank, soaking the ground and knocking turrets, walls and banks a little.
 - **Erosion.** Water eats the banks. Channels widen, islands shrink, and a turret on a crumbling bank falls in. Turrets the flood swallows drown.
-- **7 turrets, 2 builds each:** Repeater, Scorcher, Arc Coil, Lance, Gust, Howitzer, Singularity. Their models change as you upgrade them: armor plating, heat sinks, antennas, hotter weapons and gold trim at mastery.
+- **9 turrets, 2 builds each:** Repeater, Scorcher, Arc Coil, Lance, Gust, Howitzer, Singularity, Cryogen, Seeder. Their models change as you upgrade them: armor plating, heat sinks, antennas, hotter weapons and gold trim at mastery.
+- **Cryogen** freezes the flood into ice chunks that block and redirect it, then melt (a little water comes back). Flame that touches the ice flashes it straight to steam. Bullets and beams fly over the ice.
+- **Seeder** turns the water it hits green and slow. If the green water survives long enough it sprouts into grass right in the riverbed. Green water that reaches your camp still hurts. FERTILIZER in the skill tree makes it grow faster.
 - **Reloads.** The Repeater, Lance and Howitzer fire in bursts, then reload (the little yellow bar). QUICK RELOAD in the skill tree and field upgrades speed it up. Idle guns top up between surges.
 - **On Field Upgrades:** a skill tree unlock that turns the damage you deal to water into a currency. Select a turret and press U to buy its 5 temporary levels one at a time. Each level adds damage, fire rate, HP and reload speed, and visibly rebuilds the turret in its own colors: steel trim, plated legs, armor pods, heavy legs and fins, then gold trim and a crest at level 5.
 - **Turret previews:** hover a turret card (or any turret node in the skill tree) to see its live stats with your upgrade bonuses, plus the real turret with your upgrades defending a tiny map against real water.
-- **Howitzer** shells go off in a proper fireball with a shockwave and debris. INCENDIARY in the skill tree leaves the blast zone burning.
+- **Howitzer** is a fixed gun emplacement. It raises its barrel when water comes in range, fires, and lowers it again once the river is clear. Shells go off in a proper fireball with a shockwave and debris. INCENDIARY in the skill tree leaves the blast zone burning.
 - **Geysers** mark where the flood comes from. They bubble before the level starts, spit and shake during the level, rumble before each surge and erupt while it pours. When the flood covers them, the rocks sink and only the water shows.
 - **4 abilities:** Meteor, Ice Dam, Skybolt, Backwash.
 - **Bank reinforcement:** stone-line a riverbank so it barely erodes. It protects turret ground but can't block the flood.
 - **Wood walls:** unlocked with CARPENTRY in the skill tree. They block and steer water, but they're weak and the flood breaks them.
-- **180 upgrades** in a skill tree, paid in three currencies: Scrap (every drop destroyed), Seals (first clears) and Stars (perfect clears and lifetime milestones). Mastery nodes never cap.
+- **216 upgrades** in a skill tree, paid in three currencies: Scrap (every drop destroyed), Seals (first clears) and Stars (perfect clears and lifetime milestones). Mastery nodes never cap.
 - **19 levels**, each with a Challenge and a Horde mode (Horde is 2.5x the drops at full strength): Meadow Creek, Twin Forks, Hex Isles, Canyon Run, Sandbar Delta, Old Dam, The Mire, Magma Vent (lava), Spiral Basin, Glacier Melt (two camps, the ice melts into more water), Archipelago, The Deluge, Switchbacks, Oxbow Bend, Dune Sea, Frozen Falls, Caldera (lava), The Floodgate and the final boss, The Nile: five geysers filling a huge reservoir behind a dirt dam, with your camp on the other side.
 
 ## Controls
 
 | Key | Action |
 | --- | --- |
-| 1-7 | Pick a turret (press again to switch build) |
+| 1-9 | Pick a turret (press again to switch build) |
 | Left click | Place / aim / select |
 | F | Reinforce a bank (click start, click end) |
 | G | Wood wall (click start, click end) - unlock CARPENTRY first |

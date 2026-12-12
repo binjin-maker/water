@@ -41,12 +41,13 @@ typedef struct {
     int nfp;
     uint32_t napalm;
     double dealt;
+    int gr[64], ngr;
     float *pg;
     uint32_t rs;
 } TLocal;
 static TLocal *TL[MAXTH];
-static float *tmpf[7];
-static uint8_t *tmpb[3];
+static float *tmpf[8];
+static uint8_t *tmpb[4];
 static int *cellCount;
 static int stepNo;
 
@@ -59,9 +60,11 @@ Sim *sim_new(void) {
     s->hp = malloc(sizeof(float) * MAXP);
     s->burn = malloc(sizeof(float) * MAXP);
     s->heat = malloc(sizeof(float) * MAXP);
+    s->seed = calloc(MAXP, sizeof(float));
     s->pt = malloc(MAXP);
     s->alive = malloc(MAXP);
     s->htype = malloc(MAXP);
+    s->sown = calloc(MAXP, 1);
     s->nxt = malloc(sizeof(int) * MAXP);
     s->erosionMult = 1.f;
     s->speedMult = 1.f;
@@ -77,12 +80,14 @@ void sim_alloc(void) {
     S->hp = malloc(sizeof(float) * MAXP);
     S->burn = malloc(sizeof(float) * MAXP);
     S->heat = malloc(sizeof(float) * MAXP);
+    S->seed = calloc(MAXP, sizeof(float));
     S->pt = malloc(MAXP);
     S->alive = malloc(MAXP);
     S->htype = malloc(MAXP);
+    S->sown = calloc(MAXP, 1);
     S->nxt = malloc(sizeof(int) * MAXP);
-    for (int k = 0; k < 7; k++) tmpf[k] = malloc(sizeof(float) * MAXP);
-    for (int k = 0; k < 3; k++) tmpb[k] = malloc(MAXP);
+    for (int k = 0; k < 8; k++) tmpf[k] = malloc(sizeof(float) * MAXP);
+    for (int k = 0; k < 4; k++) tmpb[k] = malloc(MAXP);
     cellCount = malloc(sizeof(int) * (NCELL + 1));
     S->erosionMult = 1.f;
     S->speedMult = 1.f;
@@ -183,7 +188,7 @@ int sim_spawn(float x, float y, float vx, float vy, float hp, int type) {
     if (S->solid[p]) return -1;
     int i = S->np++;
     S->px[i] = x; S->py[i] = y; S->vx[i] = vx; S->vy[i] = vy;
-    S->hp[i] = hp; S->burn[i] = 0; S->pt[i] = (uint8_t)type; S->alive[i] = 1;
+    S->hp[i] = hp; S->burn[i] = 0; S->seed[i] = 0; S->pt[i] = (uint8_t)type; S->alive[i] = 1;
     S->heat[i] = 0; S->htype[i] = 0;
     S->spawned += 1;
     return i;
@@ -311,6 +316,7 @@ static void ph_move(int tid, int nth, void *arg) {
     T->absorbed = T->campDmg = T->killed = 0;
     T->napalm = 0;
     T->dealt = 0;
+    T->ngr = 0;
     T->nab = 0;
     T->nfp = 0;
     uint32_t r = T->rs;
@@ -339,24 +345,33 @@ static void ph_move(int tid, int nth, void *arg) {
             }
         }
         if (S->heat[i] > 0) S->heat[i] -= dt * 0.5f;
+        float sd = S->seed[i];
+        if (sd > 0) {
+            sd -= dt;
+            S->seed[i] = sd > 0 ? sd : -1.f;
+            S->heat[i] = 0.36f + 0.3f * clampf(1.f - sd * 0.125f, 0, 1); S->htype[i] = HT_SEED;
+        }
+        const int sdd = S->seed[i] != 0;
+        if (S->seed[i] < 0 && T->ngr < 64) T->gr[T->ngr++] = i;
         int c; float w[4];
         bil(X[i], Y[i], &c, w);
         const Cell *g0 = G + c, *g1 = g0 + 1, *g2 = g0 + GW, *g3 = g2 + 1;
         float ax = w[0] * g0->ax + w[1] * g1->ax + w[2] * g2->ax + w[3] * g3->ax;
         float ay = w[0] * g0->ay + w[1] * g1->ay + w[2] * g2->ay + w[3] * g3->ay;
         float ms = w[0] * g0->n + w[1] * g1->n + w[2] * g2->n + w[3] * g3->n;
-        float am = (lava ? 0.45f : 1.f) * spm;
+        float am = (lava ? 0.45f : 1.f) * spm * (sdd ? 0.45f : 1.f);
         float vx = VX[i] + ax * dt * am, vy = VY[i] + ay * dt * am;
         if (ms > 0.25f) {
             float mx = w[0] * g0->mx + w[1] * g1->mx + w[2] * g2->mx + w[3] * g3->mx;
             float my = w[0] * g0->my + w[1] * g1->my + w[2] * g2->my + w[3] * g3->my;
             float im = 1.f / ms;
-            vx += (mx * im - vx) * PICB;
-            vy += (my * im - vy) * PICB;
+            const float pb = sdd ? PICB * 0.4f : PICB;
+            vx += (mx * im - vx) * pb;
+            vy += (my * im - vy) * pb;
         }
-        float fr = lava ? frL : frW;
+        float fr = (lava ? frL : frW) * (sdd ? 1.f - 3.5f * dt : 1.f);
         vx *= fr; vy *= fr;
-        float vmax = VMAX * spm * (lava ? 0.55f : 1.f);
+        float vmax = VMAX * spm * (lava ? 0.55f : 1.f) * (sdd ? 0.2f : 1.f);
         float sp2 = vx * vx + vy * vy;
         if (sp2 > vmax * vmax) { float k = vmax / sqrtf(sp2); vx *= k; vy *= k; sp2 = vmax * vmax; }
         float x = X[i], y = Y[i];
@@ -437,13 +452,14 @@ static void spatial_sort(void) {
         cellCount[c + 1]++;
     }
     for (int c = 0; c < NCELL; c++) cellCount[c + 1] += cellCount[c];
-    float *src[7] = {S->px, S->py, S->vx, S->vy, S->hp, S->burn, S->heat};
+    float *src[8] = {S->px, S->py, S->vx, S->vy, S->hp, S->burn, S->heat, S->seed};
     for (int i = 0; i < n; i++) {
         int d = cellCount[cid[i]]++;
-        for (int k = 0; k < 7; k++) tmpf[k][d] = src[k][i];
+        for (int k = 0; k < 8; k++) tmpf[k][d] = src[k][i];
         tmpb[0][d] = S->pt[i];
         tmpb[1][d] = S->alive[i];
         tmpb[2][d] = S->htype[i];
+        tmpb[3][d] = S->sown[i];
     }
     float *t;
     t = S->px; S->px = tmpf[0]; tmpf[0] = t;
@@ -453,10 +469,12 @@ static void spatial_sort(void) {
     t = S->hp; S->hp = tmpf[4]; tmpf[4] = t;
     t = S->burn; S->burn = tmpf[5]; tmpf[5] = t;
     t = S->heat; S->heat = tmpf[6]; tmpf[6] = t;
+    t = S->seed; S->seed = tmpf[7]; tmpf[7] = t;
     uint8_t *u;
     u = S->pt; S->pt = tmpb[0]; tmpb[0] = u;
     u = S->alive; S->alive = tmpb[1]; tmpb[1] = u;
     u = S->htype; S->htype = tmpb[2]; tmpb[2] = u;
+    u = S->sown; S->sown = tmpb[3]; tmpb[3] = u;
 }
 
 static void field_erosion(float dt) {
@@ -482,6 +500,27 @@ static void field_erosion(float dt) {
             }
         }
     }
+}
+
+void sim_grow(int i) {
+    if (!S->alive[i] || S->seed[i] >= 0) return;
+    int x = (int)S->px[i], y = (int)S->py[i], p = y * MW + x, ok = !S->land[p] && !S->solid[p];
+    for (int k = 0; k < S->ncamp && ok; k++)
+        if (sq(x - S->cx[k]) + sq(y - S->cy[k]) < sq(S->cr[k] + 5)) ok = 0;
+    for (int k = 0; k < S->nsx && ok; k++)
+        if (sq(x - S->sx[k]) + sq(y - S->sy[k]) < 16 * 16) ok = 0;
+    if (ok) {
+        S->land[p] = 1; S->mat[p] = MAT_GRASS; S->deco[p] = 0; S->reinf[p] = 0;
+        S->h[p] = S->fl[p] + 12.f;
+        S->dur[p] = 50.f * ST.landDur;
+        terrain_dirty(p);
+        sim_cell_update(x >> 1, y >> 1);
+    }
+    if (S->hp[i] > 0) S->dealt += S->hp[i];
+    S->alive[i] = 0;
+    S->killed += 1;
+    S->kills[91]++;
+    if (S->sown[i] < 64) S->kills[S->sown[i]]++;
 }
 
 void sim_refresh_grid(void) {
@@ -512,6 +551,7 @@ void sim_step(float dt) {
         S->killed += T->killed;
         S->kills[90] += T->napalm;
         S->dealt += T->dealt;
+        for (int k = 0; k < T->ngr; k++) sim_grow(T->gr[k]);
         for (int k = 0; k < T->nero; k++) {
             int p = T->ero[k].p;
             if (!S->land[p]) continue;
@@ -530,8 +570,8 @@ void sim_step(float dt) {
         if (!S->alive[i]) continue;
         if (i != j) {
             X[j] = X[i]; Y[j] = Y[i]; VX[j] = VX[i]; VY[j] = VY[i];
-            S->hp[j] = S->hp[i]; S->burn[j] = S->burn[i]; S->pt[j] = S->pt[i]; S->alive[j] = 1;
-            S->heat[j] = S->heat[i]; S->htype[j] = S->htype[i];
+            S->hp[j] = S->hp[i]; S->burn[j] = S->burn[i]; S->seed[j] = S->seed[i]; S->pt[j] = S->pt[i]; S->alive[j] = 1;
+            S->heat[j] = S->heat[i]; S->htype[j] = S->htype[i]; S->sown[j] = S->sown[i];
         }
         j++;
     }

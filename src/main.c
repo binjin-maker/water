@@ -30,7 +30,7 @@ static const Color UI_PANEL = {26, 36, 56, 255}, UI_PANEL2 = {36, 50, 78, 255}, 
                    UI_EDGE = {6, 8, 14, 255}, UI_TEXT = {228, 236, 248, 255}, UI_DIM = {126, 144, 170, 255},
                    UI_GOOD = {120, 226, 132, 255}, UI_BAD = {242, 96, 84, 255}, UI_GOLD = {255, 206, 72, 255},
                    UI_SEAL = {96, 178, 255, 255}, UI_SCRAP = {232, 232, 238, 255}, UI_WATER = {70, 150, 230, 255};
-static const Color TT_COL[TT_COUNT] = {{196, 202, 216, 255}, {246, 128, 52, 255}, {96, 214, 255, 255}, {240, 56, 56, 255}, {214, 240, 252, 255}, {170, 180, 96, 255}, {170, 110, 250, 255}};
+static const Color TT_COL[TT_COUNT] = {{196, 202, 216, 255}, {246, 128, 52, 255}, {96, 214, 255, 255}, {240, 56, 56, 255}, {214, 240, 252, 255}, {170, 180, 96, 255}, {170, 110, 250, 255}, {150, 230, 255, 255}, {136, 220, 96, 255}};
 
 static RenderTexture2D screenRT, worldRT;
 static Texture2D mapTex;
@@ -369,6 +369,11 @@ static void heat_col(int type, float k, uint32_t hh, float *r, float *g, float *
         if (k > 0.7f && (hh & 7) < 2) { *r = 255; *g = 150; *b = 140; }
         else { *r = 150 + 90 * k; *g = 24 + 20 * k; *b = 28 + 14 * k; }
         break;
+    case HT_SEED:
+        if ((hh & 15) < 2) { *r = 196; *g = 238; *b = 122; }
+        else if ((hh & 7) < 3) { *r = 98; *g = 176; *b = 72; }
+        else { *r = 72 + 30 * k; *g = 150 + 20 * k; *b = 64; }
+        break;
     case HT_ELEC:
         if (k > 0.7f && (hh & 7) < 2) { *r = 220; *g = 255; *b = 250; }
         else { *r = 50 + 70 * k; *g = 170 + 60 * k; *b = 170 + 50 * k; }
@@ -640,14 +645,16 @@ static void ft_power(int t, int lvl) {
     case TT_LANCE: fg_remap(SPR_I_RED, SPR_I_REDH); fg_remap(SPR_I_REDD, SPR_I_RED); fg_remap(SPR_I_PK, SPR_I_PKH); break;
     case TT_GUST: fg_remap(SPR_I_WB, SPR_I_WB3); fg_remap(SPR_I_WB2, SPR_I_WB); break;
     case TT_HOWITZER:
-        for (int y = 0; y < SPR_N; y++)
-            for (int x = 0; x < SPR_N; x++)
-                if (fgget(x, y) == SPR_I_MBH && sq(x - 11.f) + sq(y - (float)FC) < 4.8f * 4.8f) fgset(x, y, SPR_I_STEEL);
+        for (int y = FC - 1; y <= FC + 1; y++)
+            if (fgget(12, y) == SPR_I_STEEL || fgget(12, y) == SPR_I_STEELD) fgset(12, y, y == FC + 1 ? SPR_I_BRASS : SPR_I_BRASSH);
+        if (lvl == 2) fg_remap(SPR_I_MBD, SPR_I_MB);
         break;
     case TT_SINGULARITY: fg_remap(SPR_I_PU, SPR_I_PUH); fg_remap(SPR_I_PUD, SPR_I_PU); break;
+    case TT_CRYO: fg_remap(SPR_I_WB, SPR_I_WB3); fg_remap(SPR_I_WB2, SPR_I_WB); break;
+    case TT_SEED: fg_remap(SPR_I_MOSS, SPR_I_MOSSH); fg_remap(SPR_I_MOSSD, SPR_I_MOSS); break;
     }
     if (lvl < 2) return;
-    static const uint8_t ACC[TT_COUNT] = {SPR_I_REDW, SPR_I_F4, SPR_I_EW, SPR_I_REDW, SPR_I_WB3, SPR_I_F4, SPR_I_PUW};
+    static const uint8_t ACC[TT_COUNT] = {SPR_I_REDW, SPR_I_F4, SPR_I_EW, SPR_I_REDW, SPR_I_WB3, SPR_I_F4, SPR_I_PUW, SPR_I_EW, SPR_I_GNH};
     if (disc_type(t)) {
         float rr = t == TT_ARC ? 6.4f : 4.8f;
         for (int k = 0; k < 4; k++) {
@@ -664,7 +671,7 @@ static void ft_power(int t, int lvl) {
     if (yb > FC + 1) fgset(x, yb - 1, ACC[t]);
 }
 
-static const uint8_t FACC[TT_COUNT] = {SPR_I_REDH, SPR_I_F4, SPR_I_EW, SPR_I_REDH, SPR_I_WB3, SPR_I_F4, SPR_I_PUH};
+static const uint8_t FACC[TT_COUNT] = {SPR_I_REDH, SPR_I_F4, SPR_I_EW, SPR_I_REDH, SPR_I_WB3, SPR_I_F4, SPR_I_PUH, SPR_I_EW, SPR_I_GNH};
 
 static void ft_field_shape(int t, int lv) {
     int gold = lv >= 5;
@@ -751,6 +758,8 @@ static void ft_field_color(int t, int lv) {
         case TT_LANCE: fg_remap(SPR_I_REDD, SPR_I_RED); break;
         case TT_GUST: fg_remap(SPR_I_WB2, SPR_I_WB); break;
         case TT_SINGULARITY: fg_remap(SPR_I_PUD, SPR_I_PU); break;
+        case TT_CRYO: fg_remap(SPR_I_WB2, SPR_I_WB); break;
+        case TT_SEED: fg_remap(SPR_I_MOSSD, SPR_I_MOSS); break;
         }
     }
     if (gold) { fg_remap(SPR_I_STEELK, SPR_I_GOLDD); fg_remap(SPR_I_NAVYH, SPR_I_GOLDH); fg_remap(SPR_I_BRASSH, SPR_I_GOLDH); fg_remap(SPR_I_MBH, SPR_I_GOLDH); }
@@ -765,14 +774,25 @@ static void ft_mastery(void) {
     fg_remap(SPR_I_STEELK, SPR_I_GOLDD);
 }
 
+static void gun_restore(const uint8_t *keep) {
+    for (int y = FC - 3; y <= FC + 3; y++)
+        for (int x = 3; x < SPR_N; x++) {
+            uint8_t q = keep[y * SPR_N + x];
+            if (q == SPR_I_STEEL || q == SPR_I_STEELD || q == SPR_I_MBO || q == SPR_I_BLACK || q == SPR_I_BRASS || q == SPR_I_BRASSH) fg[y * SPR_N + x] = q;
+        }
+}
+
 static void spr_compose(int t, int b, int f, int legs) {
     spr_decode(legs ? SPR_DATA[t][b][f] : SPR_ICON[t][b][f], fg);
     const int *v = visLv[t];
     if (v[1]) ft_power(t, v[1]);
+    uint8_t keep[SPR_N * SPR_N];
+    memcpy(keep, fg, sizeof keep);
     if (v[0]) ft_armor(t, v[0]);
     if (v[2]) ft_speed(t, v[2]);
     if (v[3]) ft_range(t, v[3]);
     if (composeFlv) ft_field_shape(t, composeFlv);
+    if (t == TT_HOWITZER) gun_restore(keep);
     fg_outline();
     if (v[4]) ft_mastery();
     if (composeFlv) ft_field_color(t, composeFlv);
@@ -787,7 +807,7 @@ static int nrank(const char *pre, const char *suf) {
 }
 
 static void vis_compute(int t, int v[5]) {
-    static const char *TK[TT_COUNT] = {"rep", "sco", "arc", "lan", "gus", "how", "sin"};
+    static const char *TK[TT_COUNT] = {"rep", "sco", "arc", "lan", "gus", "how", "sin", "cry", "see"};
     int hp = nrank(TK[t], "_hp") + nrank(TK[t], "_hp2"), dm = nrank(TK[t], "_dmg") + nrank(TK[t], "_dmg2");
     int rt = nrank(TK[t], "_rate") + nrank(TK[t], "_rate2"), rg = nrank(TK[t], "_rng") + nrank(TK[t], "_rng2");
     v[0] = hp >= 5 ? 2 : hp >= 2 ? 1 : 0;
@@ -912,6 +932,9 @@ static int turret_frame(int type, int build, float spin, int firing) {
     case TT_LANCE: return firing ? (frameNo / 3) & 3 : (frameNo / 12) & 3;
     case TT_GUST: return (int)floorf(spin / (build == 1 ? PI / 4 : PI / 2)) & 3;
     case TT_SINGULARITY: return (int)floorf(spin / (PI / 6)) & 3;
+    case TT_CRYO: return (frameNo / 10) & 3;
+    case TT_HOWITZER: return (int)lroundf(clampf(spin, 0, 1) * 3);
+    case TT_SEED: return (frameNo / 16) & 3;
     }
     return 0;
 }
@@ -1112,7 +1135,7 @@ static void muzzle_flash(const Turret *t, int ix, int iy) {
     }
     case TT_HOWITZER: {
         float k = clampf(t->flashT / 0.14f, 0, 1);
-        float x = t->x + ca * 2.f, y = t->y + sa * 2.f;
+        float x = t->x + ca * 5.5f, y = t->y + sa * 5.5f;
         DrawCircleGradient((int)x, (int)y, 4.f + 5.f * k, (Color){255, 196, 100, (unsigned char)(170 * k)}, (Color){255, 90, 20, 0});
         DrawCircle((int)x, (int)y, 0.8f + 1.6f * k, CA((Color){255, 250, 222, 255}, 0.9f * k));
         for (int j = 0; j < 8; j++) {
@@ -1120,6 +1143,18 @@ static void muzzle_flash(const Turret *t, int ix, int iy) {
             DrawLineEx((Vector2){x + cosf(a) * r0, y + sinf(a) * r0}, (Vector2){x + cosf(a) * r1, y + sinf(a) * r1}, 1.f, CA((Color){255, 226, 140, 255}, k));
         }
         DrawCircleLines((int)x, (int)y, 4.f + (1 - k) * 10.f, CA((Color){255, 230, 170, 255}, 0.6f * k));
+        break;
+    }
+    case TT_SEED: {
+        float k = clampf(t->flashT / 0.1f, 0, 1), x = t->x + ca * 10.f, y = t->y + sa * 10.f;
+        DrawCircleGradient((int)x, (int)y, 2.5f + 3.5f * k, CA((Color){170, 240, 110, 255}, 0.7f * k), CA((Color){90, 200, 70, 255}, 0));
+        R((int)x, (int)y, 1, 1, CA((Color){230, 255, 190, 255}, k));
+        break;
+    }
+    case TT_CRYO: {
+        float k = clampf(t->flashT / 0.1f, 0, 1), x = t->x + ca * 10.f, y = t->y + sa * 10.f;
+        DrawCircleGradient((int)x, (int)y, 3.f + 4.f * k, CA((Color){170, 236, 255, 255}, 0.8f * k), CA((Color){120, 200, 255, 255}, 0));
+        R((int)x, (int)y, 1, 1, CA(WHITE, k));
         break;
     }
     case TT_ARC: {
@@ -1290,7 +1325,13 @@ static void draw_world_objects(void) {
         float af = t->ang / (2 * PI) * SPR_ANG, d = af - angIdx[i];
         d -= SPR_ANG * floorf(d / SPR_ANG + 0.5f);
         if (fabsf(d) > 0.75f) angIdx[i] = ang_index(t->ang);
-        int ix = (int)floorf(t->x), iy = (int)floorf(t->y), fr = turret_frame(t->type, t->build, t->spin, t->firing);
+        int ix = (int)floorf(t->x), iy = (int)floorf(t->y), fr = turret_frame(t->type, t->build, t->type == TT_HOWITZER ? t->elev : t->spin, t->firing);
+        if (t->type == TT_HOWITZER && t->elev > 0.05f && t->fall <= 0) {
+            float ca = cosf(t->ang), sa = sinf(t->ang), e = t->elev * 1.05f, L = 9.f, h = L * sinf(e);
+            float px0 = t->x - ca, py0 = t->y - sa;
+            Vector2 a = {px0 + 0.5f, py0 + 0.5f}, b = {px0 + ca * L * cosf(e) + h * 0.55f + 0.5f, py0 + sa * L * cosf(e) + h * 0.75f + 0.5f};
+            DrawLineEx(a, b, 3.f, (Color){0, 0, 0, (unsigned char)(105 * fminf(1.f, t->elev * 3))});
+        }
         if (t->flv > 0) turret_blit_fv(t->type, t->build, t->flv, fr, angIdx[i], ix, (int)floorf(t->y + dy), al);
         else turret_blit(t->type, t->build, fr, angIdx[i], ix, (int)floorf(t->y + dy), al);
         if (t->fall <= 0) {
@@ -1388,7 +1429,7 @@ static void draw_world_objects(void) {
             DrawCircleLines((int)g->x, (int)g->y, rr, (Color){255, 240, 214, (unsigned char)(120 * (1 - k))});
             continue;
         }
-        Color c = g->kind == 0 ? (Color){255, 170, 70, 255} : g->kind == 1 ? (Color){200, 236, 255, 255} : g->kind == 2 ? (Color){255, 255, 200, 255} : g->kind == 5 ? (Color){150, 228, 255, 255} : (Color){190, 130, 255, 255};
+        Color c = g->kind == 0 ? (Color){255, 170, 70, 255} : g->kind == 1 ? (Color){200, 236, 255, 255} : g->kind == 2 ? (Color){255, 255, 200, 255} : g->kind == 5 ? (Color){150, 228, 255, 255} : g->kind == 8 ? (Color){160, 240, 110, 255} : (Color){190, 130, 255, 255};
         DrawCircleLines((int)g->x, (int)g->y, g->r * (0.3f + 0.7f * k), CA(c, 1 - k));
     }
     for (int i = 0; i < G.nfx; i++) {
@@ -1467,6 +1508,7 @@ static void draw_world_objects(void) {
         if (f->kind == 13 && k > 0.45f) sz = 2;
         if (f->kind == 14 && k > 0.3f) sz = 2;
         if (f->kind == 15) { sz = 2; c.a = (unsigned char)(110 * fminf(1.f, k * 2.f)); R((int)f->x - 1, (int)f->y - 1, 2, 2, c); continue; }
+        if (f->kind == 16) { DrawCircle((int)f->x, (int)f->y, 1.2f + (1 - k) * 3.f, (Color){230, 236, 242, (unsigned char)(120 * fminf(1, k * 1.5f) * fminf(1, (1 - k) * 5))}); continue; }
         R((int)f->x - sz / 2, (int)f->y - sz / 2, sz, sz, c);
     }
     for (int i = 0; i < G.nln; i++) {
@@ -2094,7 +2136,7 @@ static const char *const *node_icon(int idx) {
     if (!u) return NULL;
     u++;
     if (node_ttype(idx) >= 0) {
-        static const char *const *SP[TT_COUNT][2] = {{IC_BURST, IC_PIERCE}, {IC_CONE, IC_FLAME}, {IC_BATTERY, IC_ZIGZAG}, {IC_LENS, IC_TWIN}, {IC_BLADES, IC_SPIRAL}, {IC_BOMB, IC_FUSE}, {IC_HOURGL, IC_WELL}};
+        static const char *const *SP[TT_COUNT][2] = {{IC_BURST, IC_PIERCE}, {IC_CONE, IC_FLAME}, {IC_BATTERY, IC_ZIGZAG}, {IC_LENS, IC_TWIN}, {IC_BLADES, IC_SPIRAL}, {IC_BOMB, IC_FUSE}, {IC_HOURGL, IC_WELL}, {IC_RADIUS, IC_HGLASS}, {IC_RADIUS, IC_LEAF}};
         static const struct { const char *k; const char *const *ic; } T1[] = {
             {"dmg", IC_BULLET}, {"dmg2", IC_SHELL}, {"rate", IC_CHEV}, {"rate2", IC_BOLT}, {"rng", IC_RANGE}, {"rng2", IC_ARROW},
             {"cnt", IC_PLUS1}, {"cnt2", IC_CRATE}, {"hp", IC_SHIELD}, {"hp2", IC_BULWARK}, {"mast", IC_CROWN}, {"rld", IC_RELOAD}, {"fire", IC_FLAME},
@@ -2265,7 +2307,7 @@ static void scene_tree(void) {
     if (IsKeyDown(KEY_UP) || IsKeyDown(KEY_W)) treeY += pan;
     if (IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S)) treeY -= pan;
     treeX = clampf(treeX, -580, 220);
-    treeY = clampf(treeY, -320, 240);
+    treeY = clampf(treeY, -320, 330);
     float fdt = GetFrameTime();
     for (int i = 0; i < G.nfx; i++) {
         Fx *f = &G.fx[i];
@@ -2435,6 +2477,8 @@ static void turret_card_panel(int t, int b, int x, int y, int alignBottom) {
     if (t == TT_SCORCHER) ST_ADD("BURN", "%.0f/s", q->dmg, PCT(s->dmg, bs.dmg), 0, 0);
     else if (t == TT_GUST) ST_ADD("PUSH", "%.0f", q->dmg, PCT(s->dmg, bs.dmg), 0, 0);
     else if (t == TT_SINGULARITY) ST_ADD("EATS", "%.0f/s", q->dmg, PCT(s->dmg, bs.dmg), 0, 0);
+    else if (t == TT_CRYO) ST_ADD("FREEZE", "%.0f", q->dmg, PCT(s->dmg, bs.dmg), 0, 0);
+    else if (t == TT_SEED) ST_ADD("SEEDS", "%.0f", q->dmg, PCT(s->dmg, bs.dmg), 0, 0);
     else ST_ADD("DAMAGE", "%.0f", q->dmg, PCT(s->dmg, bs.dmg), 0, 0);
     if (t == TT_SINGULARITY) ST_ADD("EVERY", "%.1fs", 1.f / q->rate, -PCT(s->rate, bs.rate), 0, 0);
     else if (t != TT_SCORCHER && t != TT_GUST) ST_ADD("RATE", "%.1f/s", q->rate, PCT(s->rate, bs.rate), 0, 0);
@@ -2452,6 +2496,8 @@ static void turret_card_panel(int t, int b, int x, int y, int alignBottom) {
         else ST_ADD("FLIGHT", "-%.0f%%", q->s2 * 100, 0, 1, 0);
         break;
     case TT_SINGULARITY: ST_ADD("LASTS", "%.1fs", q->s1, PCT(s->s1, bs.s1), 0, 0); ST_ADD("PULL", "%.0f", q->s2, PCT(s->s2, bs.s2), 0, 0); break;
+    case TT_CRYO: ST_ADD("ICE", "%.1fpx", q->s1, 0, 1, s->s1 - bs.s1); ST_ADD("LASTS", "%.1fs", q->s2, PCT(s->s2, bs.s2), 0, 0); break;
+    case TT_SEED: ST_ADD("BURST", "%.1fpx", q->s1, 0, 1, s->s1 - bs.s1); ST_ADD("GROWS", "%.1fs", q->s2, -PCT(s->s2, bs.s2), 0, 0); break;
     }
     if (q->magMax > 0 && n < 8) ST_ADD("RELOAD", "%.1fs", q->rldMax, -(float)s->reload * 15.f, 0, 0);
 #undef ST_ADD
@@ -2508,7 +2554,7 @@ static void hud_bottom(void) {
         }
     }
     {
-        int x = card_x(7) + 3, y = BAR_Y + 3, sel = tool == TOOL_WALL, hov = in(x, y, 29, 27);
+        int x = card_x(TT_COUNT) + 3, y = BAR_Y + 3, sel = tool == TOOL_WALL, hov = in(x, y, 29, 27);
         int left = ST.walls - G.wallsUsed;
         panel(x, y, 29, 27, sel ? (Color){60, 96, 150, 255} : hov ? (Color){44, 60, 92, 255} : (Color){30, 42, 64, 255});
         R(x + 5, y + 4, 19, 11, (Color){70, 150, 230, 255});
@@ -2532,7 +2578,7 @@ static void hud_bottom(void) {
         }
     }
     {
-        int x = card_x(7) + 34, y = BAR_Y + 3, sel = tool == TOOL_WOOD, hov = in(x, y, 29, 27), un = ST.woodWalls > 0;
+        int x = card_x(TT_COUNT) + 34, y = BAR_Y + 3, sel = tool == TOOL_WOOD, hov = in(x, y, 29, 27), un = ST.woodWalls > 0;
         int left = ST.woodWalls - G.woodUsed;
         panel(x, y, 29, 27, sel ? (Color){60, 96, 150, 255} : hov ? (Color){44, 60, 92, 255} : (Color){30, 42, 64, 255});
         if (un) {
@@ -2560,7 +2606,7 @@ static void hud_bottom(void) {
     }
     static const char *AK[4] = {"Q", "W", "E", "R"};
     for (int a = 0; a < AB_COUNT; a++) {
-        int x = card_x(8) + 41 + a * 31, y = BAR_Y + 3, un = ST.a[a].unlocked;
+        int x = card_x(TT_COUNT + 1) + 41 + a * 31, y = BAR_Y + 3, un = ST.a[a].unlocked;
         int sel = tool == TOOL_ABIL && abSel == a, hov = in(x, y, 29, 27), rdy = ability_ready(a);
         panel(x, y, 29, 27, sel ? (Color){60, 96, 150, 255} : hov ? (Color){44, 60, 92, 255} : (Color){30, 42, 64, 255});
         if (un) {
@@ -2582,7 +2628,7 @@ static void hud_bottom(void) {
             if (mpress) { mpress = 0; select_ability(a); }
         }
     }
-    int rx = card_x(8) + 41 + 4 * 31 + 4;
+    int rx = card_x(TT_COUNT + 1) + 41 + 4 * 31 + 4;
     if (!G.L.started) {
         if (button(rx, BAR_Y + 4, SW - rx - 4, 24, "START FLOOD  [SPACE]", 1, (Color){40, 120, 70, 255})) G.L.started = 1;
     } else {
@@ -2594,11 +2640,11 @@ static void hud_bottom(void) {
         if (button(rx, BAR_Y + 17, 73, 11, paused ? "RESUME" : "PAUSE", 1, paused ? (Color){120, 90, 30, 255} : UI_PANEL2)) paused = !paused;
         char zb[24];
         snprintf(zb, sizeof zb, "ZOOM x%d", (int)camZ);
-        if (button(rx + 77, BAR_Y + 4, 70, 24, zb, 1, UI_PANEL2)) {
+        if (button(rx + 77, BAR_Y + 4, SW - rx - 81, 12, zb, 1, UI_PANEL2)) {
             camZ = camZ >= 3 ? 1 : camZ + 1;
             cam_clamp();
         }
-        if (button(rx + 151, BAR_Y + 4, SW - rx - 155, 24, "MENU", 1, UI_PANEL2)) pauseMenu = 1;
+        if (button(rx + 77, BAR_Y + 17, SW - rx - 81, 11, "MENU", 1, UI_PANEL2)) pauseMenu = 1;
     }
 }
 
@@ -2980,7 +3026,7 @@ static void draw_help(void) {
         "The flood is real water: every speck of blue is a drop.",
         "It runs downhill to your camp. Don't let it in.",
         "",
-        "1-7     pick a turret (press again to switch build)",
+        "1-9     pick a turret (press again to switch build)",
         "Click   place it on solid ground. Lance/Gust/Void: click to aim",
         "F       reinforce a bank - click start, click end",
         "G       wood wall (unlock CARPENTRY) - start, end",
@@ -3350,7 +3396,7 @@ static void shots_run(void) {
     ST.field = 1;
     for (int t = 0; t < TT_COUNT; t++)
         for (int lv = 0; lv <= 5; lv++) {
-            int id = place_near(t, 440 + lv * 24, 168 + t * 22, 0.f);
+            int id = place_near(t, 440 + lv * 24, 140 + t * 19, 0.f);
             if (id < 0) continue;
             G.tur[id].ang = G.tur[id].aim = 0.f; G.tur[id].warm = 0;
             if (lv) turret_set_flv(id, lv);
@@ -3474,6 +3520,69 @@ static void shots_run(void) {
             shot(nm[q]);
         }
     }
+    for (int v = 0; v < 2; v++) {
+        enter_level(0, 0);
+        helpOpen = 0;
+        rng_seed(77 + v);
+        int ty[2][3] = {{TT_SEED, TT_SEED, TT_SEED}, {TT_CRYO, TT_CRYO, TT_SCORCHER}};
+        auto_place(ty[v], 3);
+        G.L.started = 1;
+        run_sim(G.L.surges[0].t0 + (v ? 20.f : 30.f));
+        int f = -1;
+        for (int i = 0; i < G.ntur; i++) if (G.tur[i].alive && G.tur[i].type == (v ? TT_CRYO : TT_SEED)) { f = i; break; }
+        if (f >= 0) { camZ = 2; camX = G.tur[f].x + cosf(G.tur[f].ang) * 30; camY = G.tur[f].y + sinf(G.tur[f].ang) * 30; cam_clamp(); }
+        paused = 1; frame_draw(0); paused = 0;
+        shot(v ? "36_cryo_steam" : "35_seeder");
+        long sd = 0, gr = 0;
+        for (int i = 0; i < S->np; i++) sd += S->seed[i] != 0;
+        for (int p = 0; p < NPIX; p++) gr += S->land[p] && S->mat[p] == MAT_GRASS && S->fl[p] < 1e8f && S->h[p] > S->fl[p] + 11.f && S->h[p] < S->fl[p] + 12.5f;
+        printf("shot %d: seeded drops %ld grown %u ice walls %d\n", v, sd, S->kills[91], G.nwalls);
+    }
+    scene = SC_TREE;
+    treeX = -420; treeY = 230; frame_draw(0); shot("37_tree_cryo");
+    treeX = -420; treeY = -230; frame_draw(0); shot("38_tree_seed");
+    scene = SC_PLAY;
+    enter_level(0, 0);
+    helpOpen = 0;
+    mx = card_x(TT_SEED) + 12; my = BAR_Y + 12;
+    for (int k = 0; k < 240; k++) { pvReqT = TT_SEED; pvReqB = 0; T += 1 / 60.f; pv_frame(1 / 60.f); }
+    pvReqT = -1;
+    frame_draw(0);
+    shot("39_card_preview_seed");
+    mx = card_x(TT_CRYO) + 12;
+    for (int k = 0; k < 240; k++) { pvReqT = TT_CRYO; pvReqB = 0; T += 1 / 60.f; pv_frame(1 / 60.f); }
+    pvReqT = -1;
+    frame_draw(0);
+    shot("40_card_preview_cryo");
+    mx = -100; my = -100;
+    enter_level(0, 0);
+    helpOpen = 0;
+    for (int b = 0; b < 3; b++)
+        for (int q = 0; q < 4; q++) {
+            int id = place_near(TT_HOWITZER, 430 + q * 26, 200 + b * 26, 0.f);
+            if (id < 0) continue;
+            Turret *t = &G.tur[id];
+            t->build = b; turret_set_flv(id, 0);
+            t->ang = t->aim = b == 1 ? -0.35f : 0.f; t->warm = 0; t->elev = q / 3.f;
+        }
+    camZ = 3; camX = 470; camY = 226; cam_clamp();
+    paused = 1; frame_draw(0); paused = 0;
+    shot("41_howitzer_elev");
+    enter_level(2, 0);
+    helpOpen = 0;
+    rng_seed(5);
+    {
+        int ty[3] = {TT_HOWITZER, TT_HOWITZER, TT_HOWITZER};
+        auto_place(ty, 3);
+        G.L.started = 1;
+        run_sim(G.L.surges[0].t0 + 16.f);
+        int h = -1;
+        for (int i = 0; i < G.ntur; i++) if (G.tur[i].alive && G.tur[i].type == TT_HOWITZER && G.tur[i].elev > 0.9f) { h = i; break; }
+        if (h < 0) h = 0;
+        camZ = 3; camX = G.tur[h].x; camY = G.tur[h].y; cam_clamp();
+        paused = 1; frame_draw(0); paused = 0;
+        shot("42_howitzer_fire");
+    }
 }
 
 
@@ -3506,11 +3615,12 @@ static void profile(int p) {
     if (p >= 5) for (int i = 0; i < NNODES; i++) NODES[i].rank = NODES[i].maxr > 0 ? NODES[i].maxr : 3;
     stats_compute();
 }
+static int benchOnly = -1, benchN = 4;
 static void bench(int lv, int mode, int prof, int verbose) {
     profile(prof);
     game_start_level(lv, mode);
     int types[40], nt = 0;
-    int order[TT_COUNT] = {TT_SCORCHER, TT_REPEATER, TT_ARC, TT_HOWITZER, TT_LANCE, TT_GUST, TT_SINGULARITY};
+    int order[TT_COUNT] = {TT_SCORCHER, TT_REPEATER, TT_ARC, TT_HOWITZER, TT_LANCE, TT_GUST, TT_SINGULARITY, TT_CRYO, TT_SEED};
     for (int k = 0; k < TT_COUNT; k++) {
         int t = order[k];
         if (!ST.t[t].unlocked) continue;
@@ -3518,6 +3628,8 @@ static void bench(int lv, int mode, int prof, int verbose) {
         if (c < 1) c = 1;
         for (int q = 0; q < c && nt < 40; q++) types[nt++] = t;
     }
+    if (benchOnly >= 0) { nt = 0; for (int q = 0; q < benchN; q++) types[nt++] = benchOnly; }
+    if (getenv("BENCH_MIX")) { nt = 0; for (const char *p = getenv("BENCH_MIX"); *p && nt < 40; p++) if (*p >= '0' && *p <= '9') types[nt++] = *p - '0'; }
     rng_seed(777 + lv);
     auto_place(types, nt);
     int placed = 0;
@@ -3579,6 +3691,7 @@ int main(int argc, char **argv) {
     }
     if (argc >= 5 && !strcmp(argv[1], "--bench")) {
         sim_alloc(); tree_build(); save_defaults(); g_sfxMute = 1;
+        if (getenv("BENCH_ONLY")) { benchOnly = atoi(getenv("BENCH_ONLY")); if (getenv("BENCH_N")) benchN = atoi(getenv("BENCH_N")); }
         bench(atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), argc > 5);
         return 0;
     }

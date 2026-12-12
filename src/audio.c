@@ -213,6 +213,12 @@ static void gen(int id, float dur, int kind) {
             s = (lp2 * 1.8f + w * 0.25f * expf(-t * 40)) * env(t, 0.004f, 9) * (1 + (an() > 0.96f ? 1.5f : 0));
             break;
         }
+        case SFX_STEAM: {
+            hp = w - prev; prev = w;
+            lp += (hp - lp) * 0.6f;
+            s = lp * 1.6f * env(t, 0.02f, 3.5f) * (0.7f + 0.3f * sinf(t * 90.f));
+            break;
+        }
         case SFX_POWER: {
             static const float NT[4] = {523.3f, 659.3f, 784.f, 1046.5f};
             int q = (int)(k * 4); if (q > 3) q = 3;
@@ -233,9 +239,9 @@ void sfx_init(void) {
     InitAudioDevice();
     audioOK = IsAudioDeviceReady();
     if (!audioOK) return;
-    static const float D[SFX_COUNT] = {0.07f, 0.28f, 0.14f, 0.24f, 0.22f, 0.7f, 0.5f, 0.8f, 0.14f, 0.12f, 0.12f, 0.7f, 0.8f, 0.5f, 1.3f, 1.3f, 1.7f, 1.1f, 1.1f, 0.04f, 0.32f, 0.16f, 0.35f, 0.4f, 0.03f, 0.2f, 0.5f, 0.35f};
-    static const float V[SFX_COUNT] = {0.22f, 0.28f, 0.3f, 0.35f, 0.45f, 0.55f, 0.25f, 0.45f, 0.45f, 0.35f, 0.4f, 0.6f, 0.4f, 0.4f, 0.65f, 0.5f, 0.62f, 0.45f, 0.45f, 0.3f, 0.4f, 0.35f, 0.32f, 0.4f, 0.1f, 0.3f, 0.32f, 0.26f};
-    static const float GP[SFX_COUNT] = {0.05f, 0.18f, 0.06f, 0.07f, 0.1f, 0.09f, 0.4f, 0.3f, 0.05f, 0.05f, 0.05f, 0.2f, 0.1f, 0.1f, 0.2f, 0.2f, 0.5f, 0.5f, 0.5f, 0.03f, 0.05f, 0.1f, 0.4f, 0.12f, 0.05f, 0.09f, 0.1f, 0.12f};
+    static const float D[SFX_COUNT] = {0.07f, 0.28f, 0.14f, 0.24f, 0.22f, 0.7f, 0.5f, 0.8f, 0.14f, 0.12f, 0.12f, 0.7f, 0.8f, 0.5f, 1.3f, 1.3f, 1.7f, 1.1f, 1.1f, 0.04f, 0.32f, 0.16f, 0.35f, 0.4f, 0.03f, 0.2f, 0.5f, 0.35f, 0.7f};
+    static const float V[SFX_COUNT] = {0.22f, 0.28f, 0.3f, 0.35f, 0.45f, 0.55f, 0.25f, 0.45f, 0.45f, 0.35f, 0.4f, 0.6f, 0.4f, 0.4f, 0.65f, 0.5f, 0.62f, 0.45f, 0.45f, 0.3f, 0.4f, 0.35f, 0.32f, 0.4f, 0.1f, 0.3f, 0.32f, 0.26f, 0.3f};
+    static const float GP[SFX_COUNT] = {0.05f, 0.18f, 0.06f, 0.07f, 0.1f, 0.09f, 0.4f, 0.3f, 0.05f, 0.05f, 0.05f, 0.2f, 0.1f, 0.1f, 0.2f, 0.2f, 0.5f, 0.5f, 0.5f, 0.03f, 0.05f, 0.1f, 0.4f, 0.12f, 0.05f, 0.09f, 0.1f, 0.12f, 0.25f};
     for (int i = 0; i < SFX_COUNT; i++) {
         sndVol[i] = V[i];
         sndGap[i] = GP[i];

@@ -62,6 +62,12 @@ PKH = col('pkh', (255, 190, 245))
 GD = col('gold', (230, 184, 64))
 GDH = col('goldh', (255, 228, 128))
 GDD = col('goldd', (150, 108, 34))
+MS = col('moss', (48, 140, 52))
+MSH = col('mossh', (96, 190, 64))
+MSD = col('mossd', (28, 76, 34))
+GLS = col('glass_g', (158, 220, 176))
+GLH = col('glass_gh', (226, 252, 226))
+GLD = col('glass_gd', (104, 170, 128))
 
 def blank():
     return [[None] * N for _ in range(N)]
@@ -315,20 +321,55 @@ def mk_gust(build, fr):
 def mk_howitzer(build, fr):
     c = blank()
     legs(c)
-    capsule(c, MB, MH, MD, 2, 16, 5)
-    rect(c, 4, C - 3, 5, C + 3, MD)
-    P(c, 4, C - 3, MH)
-    if build == 1:
-        for (x, y) in ((11, C - 2), (11, C + 2), (13, C)):
-            disk(c, x + 0.5, y + 0.5, 1.6, MO)
-            P(c, x, y, BK)
+    big = build == 2
+    rb = 6.2 if big else 5.6
+    disk(c, C + 0.5, C + 0.5, rb, MD)
+    disk(c, C + 0.2, C + 0.2, rb - 0.9, MB)
+    for y in range(N):
+        for x in range(N):
+            if c[y][x] == MB and (x + 0.5 - C) + (y + 0.5 - C) < -rb * 0.95:
+                c[y][x] = MH
+    ck = 11 if big else 10
+    for sy in (-1, 1):
+        y0, y1 = sorted((C + sy * 3, C + sy * 4))
+        rect(c, 6, y0, ck, y1, MD)
+        rect(c, 6, C + sy * 4, ck, C + sy * 4, MH if sy < 0 else MO)
+        P(c, 8, C + sy * 3, ST)
+    rect(c, 5, C - 2, 10, C + 2, SD)
+    rect(c, 5, C - 2, 10, C - 2, ST)
+    rect(c, 5, C - 1, 10, C, ST)
+    P(c, 10, C - 2, MO); P(c, 10, C + 2, MO)
+    br = (3, 4, 5, 6)[fr]
+    rect(c, br, C - 2, br + 1, C + 2, MO)
+    P(c, br, C - 2, SD); P(c, br + 1, C - 2, ST)
+    L = (5, 3, 2, 1)[fr]
+    x0 = 11
+    x1 = x0 + L - 1 + (1 if fr < 3 else 0)
+    rect(c, x0, C - 1, x1, C + 1, ST)
+    rect(c, x0, C + 1, x1, C + 1, SD)
+    if big:
+        rect(c, x0, C - 2, min(x1, x0 + 1), C - 2, SD)
+        rect(c, x0, C + 2, min(x1, x0 + 1), C + 2, SD)
+    m = x1 + 1
+    if fr == 3:
+        r = 2.6 if big else 2.2
+        cx, cy = m + r - 0.4, C + 0.5
+        disk(c, cx, cy, r + 0.6, SD)
+        disk(c, cx - 0.3, cy - 0.3, r, ST)
+        disk(c, cx, cy, r - 0.9, BK)
     else:
-        r = 2.8 if build == 0 else 3.6
-        disk(c, 11.5, C + 0.5, r + 0.9, MH)
-        disk(c, 11.5, C + 0.5, r, MO)
-        disk(c, 11.5, C + 0.5, r - 1.0, BK)
-        P(c, 10, C - 1, MD)
-    P(c, 8, C - 4, MH); P(c, 9, C - 4, MH)
+        h = (2, 2, 3)[fr] + (1 if big else 0)
+        rect(c, m, C - h, m + 1, C + h, SD)
+        rect(c, m, C - h, m + 1, C - h, ST)
+        P(c, m + 1, C, BK if fr == 2 else MO)
+        if build == 1:
+            for y in range(C - h + 1, C + h, 2):
+                P(c, m, y, MO)
+    if build == 1:
+        for (x, y) in ((11, C - 5), (11, C + 5)):
+            rect(c, x, y, x + 2, y, BR)
+            P(c, x + 2, y, BH)
+            P(c, x, y, BD)
     outline(c)
     return c
 
@@ -352,7 +393,89 @@ def mk_void(build, fr):
     outline(c)
     return c
 
-MAKERS = [mk_repeater, mk_scorcher, mk_arc, mk_lance, mk_gust, mk_howitzer, mk_void]
+def mk_cryo(build, fr):
+    c = blank()
+    legs(c)
+    capsule(c, NV, NH, ND, 2, 15, 5)
+    r = 4.4 if build == 1 else 3.6
+    cx, cy = C + 0.5 - 1, C + 0.5
+    disk(c, cx, cy, r + 1.0, NH)
+    disk(c, cx, cy, r, WB2)
+    disk(c, cx - 0.8, cy - 0.8, r * 0.62, WB)
+    for k in range(3):
+        a = k * math.pi / 3 + fr * math.pi / 12
+        for t in (-2.2, -1.2, 1.2, 2.2):
+            P(c, int(math.floor(cx + math.cos(a) * t)), int(math.floor(cy + math.sin(a) * t)), WB3)
+    P(c, int(cx), int(cy), EW)
+    if build == 2:
+        for yy in (C - 3, C, C + 3):
+            rect(c, 13, yy, 16, yy, ST)
+            P(c, 13, yy, SD)
+            P(c, 17, yy, EB if (fr + yy) % 2 else EW)
+    else:
+        rect(c, 13, C - 1, 16, C + 1, ST)
+        rect(c, 13, C + 1, 16, C + 1, SD)
+        P(c, 17, C - 1, WB3)
+        P(c, 17, C, EW if fr % 2 else EB)
+        P(c, 17, C + 1, WB3)
+    if build == 1:
+        for yy in (C - 4, C + 4):
+            P(c, 12, yy, WB3)
+            P(c, 13, yy, WB)
+    outline(c)
+    return c
+
+def mk_seed(build, fr):
+    c = blank()
+    legs(c)
+    capsule(c, NV, NH, ND, 2, 15, 5)
+    r = 4.4 if build == 1 else 3.6
+    cx, cy = C + 0.5 - 1.5, C + 0.5
+    disk(c, cx, cy, r + 1.0, SD)
+    disk(c, cx - 0.4, cy - 0.4, r + 0.6, ST)
+    disk(c, cx, cy, r, GLS)
+    disk(c, cx + 1.2, cy + 1.2, r - 0.6, GLS)
+    for y in range(N):
+        for x in range(N):
+            if c[y][x] == GLS and (x + 0.5 - cx) + (y + 0.5 - cy) > r * 0.9:
+                c[y][x] = GLD
+    x0, y0 = int(cx), int(cy)
+    s = fr % 2
+    P(c, x0, y0, MSD)
+    P(c, x0, y0 + 1, MSD)
+    P(c, x0 - 1, y0 - 1, MSH)
+    P(c, x0 - 2, y0 - 1, MSH)
+    P(c, x0 - 2, y0 - 2 + s, MSH)
+    P(c, x0 + 1, y0 - 1, MS)
+    P(c, x0 + 2, y0 - 1, MS)
+    P(c, x0 + 2, y0 - 1 - s, MS)
+    if build == 1:
+        P(c, x0, y0 - 1, MSD)
+        P(c, x0 - 1, y0 + 1, MSH)
+        P(c, x0 + 1, y0 + 1, MS)
+        P(c, x0 - 2, y0 + 2 - s, MSH)
+        P(c, x0 + 2, y0 + 1 + s, MS)
+    P(c, x0 - 2, y0 - 3, GLH)
+    P(c, x0 - 3, y0 - 2, GLH)
+    if build == 2:
+        for yy in (C - 3, C, C + 3):
+            rect(c, 13, yy, 16, yy, ST)
+            P(c, 13, yy, SD)
+            P(c, 17, yy, GH if (fr + yy) % 2 else GN)
+    else:
+        rect(c, 13, C - 1, 16, C + 1, ST)
+        rect(c, 13, C + 1, 16, C + 1, SD)
+        rect(c, 17, C - 2, 17, C + 2, MS)
+        P(c, 17, C - 2, MSH)
+        P(c, 17, C + 2, MSD)
+        P(c, 17, C, GH if fr % 2 else GN)
+    if build == 1:
+        for (x, y, k) in ((4, C - 5, MS), (5, C - 5, MSH), (11, C + 5, MS), (12, C + 5, MSD), (13, C - 4, MSH), (3, C + 4, MS)):
+            P(c, x, y, k)
+    outline(c)
+    return c
+
+MAKERS = [mk_repeater, mk_scorcher, mk_arc, mk_lance, mk_gust, mk_howitzer, mk_void, mk_cryo, mk_seed]
 FRAMES = 4
 
 def to_img(c):
