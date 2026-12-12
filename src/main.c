@@ -4,7 +4,7 @@
 #include "sprites.h"
 
 void sfx_init(void);
-void audio_frame(float wet, float fan);
+void audio_frame(float wet, float fan, float frost);
 void upd_boot(void);
 void music_init(void);
 void music_level(int pair);
@@ -1522,6 +1522,7 @@ static void draw_world_objects(void) {
         if (f->kind == 17) { DrawCircle((int)f->x, (int)f->y, 1.f + (1 - k) * 3.f, (Color){196, 230, 255, (unsigned char)(60 * fminf(1, k * 1.5f) * fminf(1, (1 - k) * 5))}); continue; }
         R((int)f->x - sz / 2, (int)f->y - sz / 2, sz, sz, c);
     }
+    if (G.flash > 0) R(0, 0, MW, MH, (Color){255, 255, 240, (unsigned char)(clampf(G.flash, 0, 0.4f) * 300)});
     for (int i = 0; i < G.nln; i++) {
         Line *l = &G.ln[i];
         float k = l->life / l->lifeMax;
@@ -1538,8 +1539,21 @@ static void draw_world_objects(void) {
             for (int q = 1; q <= segs; q++) {
                 float t = (float)q / segs;
                 s ^= s << 13; s ^= s >> 17; s ^= s << 5;
-                float j = (q == segs) ? 0 : ((s & 255) / 255.f - 0.5f) * (l->kind == 2 ? 8.f : 4.f);
+                float j = (q == segs) ? 0 : ((s & 255) / 255.f - 0.5f) * (l->kind == 4 ? 12.f : l->kind == 2 ? 8.f : 4.f);
                 Vector2 cur = {a.x + dx * t - dy / L * j, a.y + dy * t + dx / L * j};
+                if (l->kind == 4) {
+                    BeginBlendMode(BLEND_ADDITIVE);
+                    DrawLineEx(prev, cur, 7, CA((Color){120, 150, 255, 255}, 0.35f * k));
+                    DrawLineEx(prev, cur, 4, CA((Color){190, 210, 255, 255}, 0.5f * k));
+                    EndBlendMode();
+                    DrawLineEx(prev, cur, 2, CA((Color){255, 255, 255, 255}, k));
+                    if (q < segs && ((s >> 9) & 3) == 0) {
+                        float fa = ((s >> 12) & 255) / 255.f * 2 * PI;
+                        DrawLineEx(cur, (Vector2){cur.x + cosf(fa) * 7.f, cur.y + sinf(fa) * 7.f}, 1, CA((Color){220, 230, 255, 255}, k));
+                    }
+                    prev = cur;
+                    continue;
+                }
                 if (l->kind == 2) DrawLineEx(prev, cur, 3, CA(c, 0.3f * k));
                 if (l->kind == 3) {
                     BeginBlendMode(BLEND_ADDITIVE);
@@ -1556,7 +1570,6 @@ static void draw_world_objects(void) {
         }
     }
     if (G.backwashT > 0) R(0, 0, MW, MH, (Color){120, 200, 255, (unsigned char)(26 + 18 * sinf(T * 10))});
-    if (G.flash > 0) R(0, 0, MW, MH, (Color){255, 255, 240, (unsigned char)(clampf(G.flash, 0, 0.4f) * 300)});
 }
 
 static void present_world(void) {
@@ -2557,7 +2570,7 @@ static void turret_card_panel(int t, int b, int x, int y, int alignBottom) {
     char mb[96];
     snprintf(mb, sizeof mb, "DPS %s   KILLS %.1f/s   LEAKS %.1f/s", fmtn(live ? pvDps : 0), live ? pvKps : 0.f, live ? pvLps : 0.f);
     TS(mb, x + 5, py + PVH * 2 + 3, live && pvLps > pvKps ? UI_BAD : UI_TEXT);
-    if (s->buildOwned[1] || s->buildOwned[2]) TS("Press again to switch build", x + 5, py + PVH * 2 + 13, UI_GOLD);
+    if (s->buildOwned[1] || s->buildOwned[2]) { snprintf(mb, sizeof mb, "Click again or press %d: next build", t + 1); TS(mb, x + 5, py + PVH * 2 + 13, UI_GOLD); }
 }
 
 static void hud_bottom(void) {
@@ -3600,6 +3613,24 @@ static void shots_run(void) {
     frame_draw(0);
     shot("40_card_preview_cryo");
     mx = -100; my = -100;
+    for (int sk = 0; sk < 2; sk++) {
+        enter_level(0, 0);
+        helpOpen = 0;
+        rng_seed(9);
+        int ty[4] = {TT_ARC, TT_ARC, TT_REPEATER, TT_LANCE};
+        auto_place(ty, 4);
+        G.L.started = 1;
+        run_sim(G.L.surges[0].t0 + 26.f);
+        float bx = 0, by = 0;
+        find_dense_pub(320, 156, 0, 400, &bx, &by);
+        ability_cast(AB_SKYBOLT, bx, by, bx, by);
+        int steps = sk ? 14 : 12;
+        for (int k = 0; k < steps; k++) { T += 1 / 60.f; frameNo++; game_update(1 / 60.f); }
+        printf("skybolt at %.0f,%.0f lines %d strikes %d\n", bx, by, G.nln, G.nst);
+        camZ = 2; camX = bx; camY = by; cam_clamp();
+        paused = 1; frame_draw(0); paused = 0;
+        shot(sk ? "44_skybolt_b" : "44_skybolt_a");
+    }
     enter_level(0, 0);
     helpOpen = 0;
     for (int b = 0; b < 3; b++)
@@ -3806,16 +3837,18 @@ int main(int argc, char **argv) {
         if (IsKeyPressed(KEY_F11)) { SV.fullscreen = !SV.fullscreen; apply_fullscreen(); }
         float wet = (scene == SC_PLAY || scene == SC_TITLE) ? clampf(S->np / 30000.f, 0, 1) * (scene == SC_TITLE ? 0.5f : 1.f) : 0;
         if (scene == SC_PLAY && (paused || pauseMenu || G.L.finished)) wet *= 0.4f;
-        float fan = 0;
+        float fan = 0, frost = 0;
         if (scene == SC_PLAY && G.L.started && !G.L.finished && !paused && !pauseMenu) {
-            float fl = 0;
+            float fl = 0, fc = 0;
             for (int i = 0; i < G.ntur; i++) {
                 Turret *t = &G.tur[i];
                 if (t->alive && t->type == TT_GUST && t->fall <= 0 && t->warm <= 0) fl += t->firing ? 1.f : 0.55f;
+                if (t->alive && t->type == TT_CRYO && t->firing && t->fall <= 0) fc += 1.f;
             }
             fan = fl > 0 ? fminf(1.f, 0.55f + 0.1f * fl) : 0;
+            frost = fc > 0 ? fminf(1.f, 0.7f + 0.1f * fc) : 0;
         }
-        audio_frame(wet, fan);
+        audio_frame(wet, fan, frost);
         {
             int mm = scene == SC_PLAY ? (G.L.finished ? 2 : 1) : 0;
             float inten = 0;

@@ -13,8 +13,9 @@ int g_sfxMute;
 static AudioStream amb;
 static volatile float ambTarget;
 static float ambCur, ambLp1, ambLp2, ambPh;
-static volatile float fanTarget;
+static volatile float fanTarget, frostTarget;
 static float fanCur, fanL1, fanL2, fanPh, fanH;
+static float frCur, frL1, frL2, frL3;
 static uint32_t arng = 12345;
 
 static float an(void) { arng ^= arng << 13; arng ^= arng >> 17; arng ^= arng << 5; return (arng & 0xFFFF) / 32768.f - 1.f; }
@@ -39,6 +40,15 @@ static void ambCb(void *buf, unsigned int frames) {
             if (fanH > 2 * PI) fanH -= 2 * PI;
             float bp = 0.84f + 0.16f * sinf(fanPh * 2 * PI * 19.f), air = (fanL1 - fanL2 * 0.9f) * 1.2f;
             s += (air * bp + sinf(fanH) * 0.07f + sinf(fanH * 2.f) * 0.03f) * fanCur;
+        }
+        frCur += (frostTarget - frCur) * 0.0003f;
+        if (frCur > 0.0005f) {
+            float w3 = an();
+            frL1 += (w3 - frL1) * 0.55f;
+            frL2 += (frL1 - frL2) * 0.12f;
+            frL3 += (frL2 - frL3) * 0.02f;
+            float hiss = (frL1 - frL2) * 0.9f + (frL2 - frL3) * 0.7f;
+            s += hiss * (0.9f + 0.1f * sinf(ambPh * 23.f)) * frCur;
         }
         if (s > 1) s = 1;
         if (s < -1) s = -1;
@@ -281,8 +291,9 @@ void sfx_play(int id) {
     PlaySound(s);
 }
 
-void audio_frame(float wet, float fan) {
+void audio_frame(float wet, float fan, float frost) {
     if (!audioOK) return;
     ambTarget = clampf(wet, 0, 1) * SV.volAmb * SV.volMaster * 0.55f;
     fanTarget = clampf(fan, 0, 1) * SV.volSfx * SV.volMaster * 0.13f;
+    frostTarget = clampf(frost, 0, 1) * SV.volSfx * SV.volMaster * 0.16f;
 }

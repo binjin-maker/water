@@ -34,8 +34,8 @@ const char *TT_DESC[TT_COUNT] = {
     "Aimed fan. No damage - pushes the flood back.",
     "Lobs shells into the densest water.",
     "Opens a void at an aimed spot that swallows water.",
-    "Sprays frost that freezes the flood into ice. The ice blocks water, then melts. Fire turns it to steam.",
-    "Shoots seeds like a shotgun. Seeded water turns green and slow, then grows into grass.",
+    "Frost cone. Freezes water into ice that melts.",
+    "Seed shotgun: slows water, grows grass. Not lava.",
 };
 const int TT_AIMED[TT_COUNT] = {0, 0, 0, 1, 1, 0, 2, 0, 0};
 const char *AB_NAME[AB_COUNT] = {"METEOR", "ICE DAM", "SKYBOLT", "BACKWASH"};
@@ -389,7 +389,6 @@ static void wall_break(int id) {
         fx_add((float)(p % MW), (float)(p / MW), frands() * 15, frands() * 15, 0.7f, c, 5);
     }
     if (w->type != SO_ICE) sfx_play(SFX_CRUMBLE);
-    else if (G.sfxCd[SFX_ICE] <= 0) { sfx_play(SFX_ICE); G.sfxCd[SFX_ICE] = 0.3f; }
     wall_remove(id);
 }
 
@@ -405,6 +404,16 @@ static void ice_vaporize(int id) {
     wall_remove(id);
 }
 
+static int seedable(int cx, int cy) {
+    for (int y = cy * GS; y < cy * GS + GS; y++)
+        for (int x = cx * GS; x < cx * GS + GS; x++)
+            for (int i = S->head[y * MW + x]; i >= 0; i = S->nxt[i])
+                if (S->alive[i] && S->seed[i] == 0 && S->pt[i] != PT_LAVA) return 1;
+    return 0;
+}
+
+int find_dense_pub(float x, float y, float rmin, float rmax, float *tx, float *ty) { return find_dense(x, y, rmin, rmax, tx, ty); }
+
 static int find_front(float x, float y, float rmin, float rmax, int skipSeed, float *tx, float *ty) {
     int c0 = clampi((int)((x - rmax) / GS), 0, GW - 1), c1 = clampi((int)((x + rmax) / GS), 0, GW - 1);
     int r0 = clampi((int)((y - rmax) / GS), 0, GH - 1), r1 = clampi((int)((y + rmax) / GS), 0, GH - 1);
@@ -418,7 +427,7 @@ static int find_front(float x, float y, float rmin, float rmax, int skipSeed, fl
             if (d2 > r2b || d2 < r2a) continue;
             float n = S->g[c].n;
             float dv = S->dist[(int)py * MW + (int)px] - 10.f * (n > 8.f ? 8.f : n);
-            if (dv < best) { best = dv; *tx = px; *ty = py; }
+            if (dv < best && (!skipSeed || seedable(cx, cy))) { best = dv; *tx = px; *ty = py; }
         }
     return best < 1e9f;
 }
@@ -554,7 +563,6 @@ static void t_cryo(Turret *t, int ti, float dt) {
         fx_add(ox, oy, cosf(a) * sp, sinf(a) * sp, 0.7f + frand() * 0.5f, RGBA(255, 255, 255, 255), 2);
     }
     t->flashT = 0.06f;
-    if (t->sfxT <= 0) { sfx_play(SFX_FROST); t->sfxT = 0.24f; }
 }
 
 static void seed_disk(float tx, float ty, float r, float bud, float grow, int ti) {
@@ -1373,15 +1381,15 @@ static void skybolt_fire(float x, float y, float R, int maxHits, float dmg) {
         }
         if (lines < 40 && (k % 7) == 0) {
             float px = (float)(p % MW), py = (float)(p / MW);
-            line_add(lx, ly, px, py, 0.25f, RGBA(255, 255, 200, 255), 2);
-            if (lines % 2 == 0) ring_add(px, py, 3 + frand() * 2, 0.35f, 4);
+            line_add(lx, ly, px, py, 0.3f, RGBA(170, 200, 255, 255), 3);
+            if (lines % 2 == 0) ring_add(px, py, 3 + frand() * 2, 0.35f, 5);
             lines++;
             if (lines % 3 == 0) { lx = x; ly = y; } else { lx = px; ly = py; }
         }
     }
-    line_add(x + frands() * 30, -MAPY - 5.f, x, y, 0.3f, RGBA(255, 255, 230, 255), 2);
+    line_add(x + frands() * 30, -MAPY - 5.f, x, y, 0.4f, RGBA(255, 255, 255, 255), 4);
     ring_add(x, y, 10, 0.3f, 2);
-    G.flash = 0.35f;
+    G.flash = 0.22f;
     G.shake = fmaxf(G.shake, 3);
 }
 

@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #define GAME_NAME "FLOODLINE"
-#define GAME_VERSION "1.2.0"
+#define GAME_VERSION "1.2.2"
 #define REPO_RAW "https://raw.githubusercontent.com/binjin-maker/water/main/"
 #define EXE_ASSET "FloodlineTD.ex_"
 
@@ -232,6 +232,7 @@ void sim_build_lists(void);
 void terrain_collapse(int p);
 void terrain_dirty(int p);
 void sim_grow(int i);
+int find_dense_pub(float x, float y, float rmin, float rmax, float *tx, float *ty);
 float erod_of(int mat);
 void sim_compute_fields(void);
 
