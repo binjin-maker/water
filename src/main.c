@@ -3628,7 +3628,7 @@ int main(int argc, char **argv) {
                 Turret *t = &G.tur[i];
                 if (t->alive && t->type == TT_GUST && t->fall <= 0 && t->warm <= 0) fl += t->firing ? 1.f : 0.55f;
             }
-            fan = fl > 0 ? fminf(1.f, 0.45f + 0.18f * fl) : 0;
+            fan = fl > 0 ? fminf(1.f, 0.55f + 0.1f * fl) : 0;
         }
         audio_frame(wet, fan);
         {
