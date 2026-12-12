@@ -1722,6 +1722,14 @@ static void draw_settings(void) {
     if (fs != SV.fullscreen) { SV.fullscreen = fs; apply_fullscreen(); }
     SV.shake = toggle(x + 14, y + 118, "SCREEN SHAKE", SV.shake);
     SV.showFps = toggle(x + 14, y + 134, "SHOW FPS", SV.showFps);
+    {
+        char pt[48];
+        int mins = (int)(g_playSecs / 60.0);
+        if (mins < 60) snprintf(pt, sizeof pt, "%dm", mins);
+        else snprintf(pt, sizeof pt, "%dh %02dm", mins / 60, mins % 60);
+        TS("TIME PLAYED", x + 14, y + 151, UI_DIM);
+        TS(pt, x + 14 + TW("TIME PLAYED") + 8, y + 151, UI_GOLD);
+    }
     static double wipeT = -10;
     int armed = GetTime() - wipeT < 3.0;
     if (button(x + 14, y + h - 24, 110, 16, armed ? "CLICK TO CONFIRM" : "WIPE SAVE DATA", 1, armed ? (Color){170, 50, 44, 255} : (Color){90, 40, 44, 255})) {
@@ -3417,6 +3425,11 @@ static void shots_run(void) {
     shot("29_tree_preview");
     scene = SC_PLAY;
     mx = -100; my = -100;
+    g_playSecs = 5 * 3600 + 17 * 60;
+    settingsOpen = 1;
+    frame_draw(0);
+    shot("34_settings");
+    settingsOpen = 0;
     enter_level(18, 0);
     helpOpen = 0;
     camZ = 1; camX = MW / 2.f; camY = MH / 2.f;
@@ -3614,9 +3627,13 @@ int main(int argc, char **argv) {
         CloseWindow();
         return 0;
     }
+    playtime_load();
+    double ptSaved = g_playSecs;
     while (!WindowShouldClose() && !quitReq) {
         float dt = GetFrameTime();
         if (dt > 0.1f) dt = 0.1f;
+        if (IsWindowFocused()) g_playSecs += dt;
+        if (g_playSecs - ptSaved > 30.0) { playtime_save(); ptSaved = g_playSecs; }
         T += dt;
         frameNo++;
         if (toastT > 0) toastT -= dt;
@@ -3657,6 +3674,7 @@ int main(int argc, char **argv) {
         present();
     }
     save_write();
+    playtime_save();
     CloseWindow();
     return 0;
 }

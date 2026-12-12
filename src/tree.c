@@ -315,20 +315,40 @@ void stats_compute(void) {
     ST.sandbag = fminf(ST.sandbag, 0.5f);
 }
 
-static void save_path(char *buf, int n) {
+static void data_path(char *buf, int n, const char *file) {
 #ifdef _WIN32
     const char *ad = getenv("APPDATA");
     if (!ad) ad = ".";
     snprintf(buf, (size_t)n, "%s\\Floodline", ad);
     _mkdir(buf);
-    snprintf(buf, (size_t)n, "%s\\Floodline\\save.txt", ad);
+    snprintf(buf, (size_t)n, "%s\\Floodline\\%s", ad, file);
 #else
     const char *hd = getenv("HOME");
     if (!hd) hd = ".";
     snprintf(buf, (size_t)n, "%s/.floodline", hd);
     mkdir(buf, 0755);
-    snprintf(buf, (size_t)n, "%s/.floodline/save.txt", hd);
+    snprintf(buf, (size_t)n, "%s/.floodline/%s", hd, file);
 #endif
+}
+static void save_path(char *buf, int n) { data_path(buf, n, "save.txt"); }
+
+double g_playSecs;
+void playtime_load(void) {
+    char p[512];
+    data_path(p, sizeof p, "playtime.txt");
+    FILE *f = fopen(p, "r");
+    if (!f) return;
+    double v = 0;
+    if (fscanf(f, "%lf", &v) == 1 && v >= 0 && v < 1e9) g_playSecs = v;
+    fclose(f);
+}
+void playtime_save(void) {
+    char p[512];
+    data_path(p, sizeof p, "playtime.txt");
+    FILE *f = fopen(p, "w");
+    if (!f) return;
+    fprintf(f, "%.1f\n", g_playSecs);
+    fclose(f);
 }
 
 void save_defaults(void) {

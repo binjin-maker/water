@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #define GAME_NAME "FLOODLINE"
-#define GAME_VERSION "1.1.5"
+#define GAME_VERSION "1.1.6"
 #define REPO_RAW "https://raw.githubusercontent.com/binjin-maker/water/main/"
 #define EXE_ASSET "FloodlineTD.ex_"
 
@@ -246,6 +246,9 @@ const char *node_desc(int i, char *buf, int n);
 
 void save_read(void);
 void save_write(void);
+extern double g_playSecs;
+void playtime_load(void);
+void playtime_save(void);
 void save_defaults(void);
 
 void game_start_level(int level, int mode);
