@@ -11,7 +11,7 @@ const LevelInfo LEVELS[NMAPS] = {
     {"MAGMA VENT", "forbidden kool-aid", THEME_LAVA, "MOLTEN CORE", "Lava has +50% HP"},
     {"SPIRAL BASIN", "Funny spiral.", THEME_CANYON, "RAPIDS", "The flood moves 40% faster"},
     {"GLACIER MELT", "Double trouble. Glacier ice turns to more water as it erodes.", THEME_SNOW, "WHITEOUT", "Abilities are disabled"},
-    {"ARCHIPELAGO", "The middle of a massive river! You'll need some long range.", THEME_MARSH, "KING TIDE", "Camp HP halved"},
+    {"ARCHIPELAGO", "The middle of a massive river! You'll need some long range.", THEME_MARSH, "KING TIDE", "Surges are 60% bigger"},
     {"THE DELUGE", "Everything at once.", THEME_MEADOW, "ENDLESS RAIN", "+3 extra surges"},
     {"SWITCHBACKS", "Hairpin turns. The flood cuts corners.", THEME_CANYON, "LANDSLIDE", "Erosion x3"},
     {"OXBOW BEND", "A lazy meander full of old lakes.", THEME_MARSH, "HIGH WATER", "Drops +50%"},
@@ -291,36 +291,36 @@ static void sched(LevelRun *L, int n, float d0, float g, float dur, float gap, f
     }
 }
 
-typedef struct { int n; float d0, g, dur, gap, hp; int camp; } SchT;
+typedef struct { int n; float d0, g, dur, gap, hp; } SchT;
 static const SchT SCH[NMAPS] = {
-    {6, 1000, 1.25f, 18, 7, 30, 1700},
-    {7, 1800, 1.24f, 19, 7, 30, 1500},
-    {7, 1400, 1.21f, 20, 7, 30, 2600},
-    {8, 3200, 1.23f, 20, 7, 34, 2400},
-    {8, 4000, 1.23f, 21, 7, 38, 2800},
-    {8, 4800, 1.22f, 21, 7, 42, 3200},
-    {9, 5200, 1.22f, 22, 7, 48, 3800},
-    {8, 3600, 1.21f, 22, 8, 150, 3000},
-    {9, 6400, 1.21f, 22, 7, 60, 4400},
-    {10, 10000, 1.21f, 22, 7, 80, 5000},
-    {10, 12000, 1.21f, 23, 7, 100, 5800},
-    {12, 13000, 1.20f, 24, 6, 130, 7200},
-    {10, 13000, 1.21f, 22, 7, 250, 6800},
-    {10, 14000, 1.21f, 23, 7, 240, 7400},
-    {11, 12000, 1.20f, 23, 7, 190, 8000},
-    {11, 14000, 1.20f, 23, 7, 230, 8400},
-    {10, 12000, 1.20f, 24, 7, 680, 8400},
-    {13, 14000, 1.19f, 25, 6, 165, 10000},
-    {12, 16000, 1.19f, 25, 7, 300, 10500},
-    {12, 15000, 1.19f, 25, 7, 250, 11000},
-    {12, 16000, 1.18f, 26, 7, 290, 11500},
-    {12, 16000, 1.18f, 26, 7, 380, 12000},
-    {12, 12000, 1.19f, 26, 7, 660, 12000},
-    {12, 20000, 1.17f, 28, 7, 700, 14000},
-    {0, 1000, 1.2f, 18, 7, 30, 1800},
-    {0, 3000, 1.2f, 20, 7, 34, 2600},
-    {0, 3600, 1.2f, 20, 7, 38, 2800},
-    {0, 8000, 1.2f, 22, 7, 80, 5200},
+    {6, 1000, 1.25f, 18, 7, 30},
+    {7, 1800, 1.24f, 19, 7, 30},
+    {7, 1400, 1.21f, 20, 7, 30},
+    {8, 3200, 1.23f, 20, 7, 34},
+    {8, 4000, 1.23f, 21, 7, 38},
+    {8, 4800, 1.22f, 21, 7, 42},
+    {9, 5200, 1.22f, 22, 7, 48},
+    {8, 3600, 1.21f, 22, 8, 150},
+    {9, 6400, 1.21f, 22, 7, 60},
+    {10, 10000, 1.21f, 22, 7, 80},
+    {10, 12000, 1.21f, 23, 7, 100},
+    {12, 13000, 1.20f, 24, 6, 130},
+    {10, 13000, 1.21f, 22, 7, 250},
+    {10, 14000, 1.21f, 23, 7, 240},
+    {11, 12000, 1.20f, 23, 7, 190},
+    {11, 14000, 1.20f, 23, 7, 230},
+    {10, 12000, 1.20f, 24, 7, 680},
+    {13, 14000, 1.19f, 25, 6, 165},
+    {12, 16000, 1.19f, 25, 7, 300},
+    {12, 15000, 1.19f, 25, 7, 250},
+    {12, 16000, 1.18f, 26, 7, 290},
+    {12, 16000, 1.18f, 26, 7, 380},
+    {12, 12000, 1.19f, 26, 7, 660},
+    {12, 20000, 1.17f, 28, 7, 700},
+    {0, 1000, 1.2f, 18, 7, 30},
+    {0, 3000, 1.2f, 20, 7, 34},
+    {0, 3600, 1.2f, 20, 7, 38},
+    {0, 8000, 1.2f, 22, 7, 80},
 };
 
 static void g_marsh(LevelRun *L, float thr, float sc, int seed) {
@@ -1121,7 +1121,7 @@ void level_generate(int level, int mode, LevelRun *L) {
     if (mode == MODE_CHALLENGE && level == 16) n += 2;
     if (mode == MODE_HORDE) gap *= 0.5f;
     sched(L, n, d0, sc->g, sc->dur, gap, sc->hp, type);
-    L->campHPMax = (float)sc->camp;
+    L->campHPMax = CAMP_BASE * (float)(L->ncamps > 0 ? L->ncamps : 1);
     L->scrapPerDrop = 0.01f;
     L->clearBonus = 30 + 25 * level;
     if (level == LV_NILE)
@@ -1134,7 +1134,7 @@ void level_generate(int level, int mode, LevelRun *L) {
             L->surges[i].srcMask = (uint8_t)m;
         }
     if (mode == MODE_HORDE) {
-        L->dropMult = 2.5f; L->hpMult = 1.f; L->campHPMax *= 1.6f;
+        L->dropMult = 2.5f; L->hpMult = 1.f;
     } else if (mode == MODE_CHALLENGE) {
         switch (level) {
         case 0: L->dropMult = 1.5f; break;
@@ -1147,7 +1147,7 @@ void level_generate(int level, int mode, LevelRun *L) {
         case 7: L->hpMult = 1.5f; break;
         case 8: S->speedMult = 1.4f; break;
         case 9: L->noAbilities = 1; break;
-        case 10: L->campHPMax *= 0.5f; break;
+        case 10: L->dropMult = 1.6f; break;
         case 12: S->erosionMult = 3.f; break;
         case 13: L->dropMult = 1.5f; break;
         case 14: S->speedMult = 1.3f; break;
@@ -1214,7 +1214,7 @@ void level_generate_endless(int level, LevelRun *L) {
     L->nsurges = 6;
     float t = 4.f;
     for (int i = 0; i < L->nsurges; i++) { end_fill(L, i, t); t += L->surges[i].dur + L->eGap; }
-    L->campHPMax = sc->camp * 1.5f * ST.campHP;
+    L->campHPMax = CAMP_BASE * (float)(L->ncamps > 0 ? L->ncamps : 1) * ST.campHP;
     L->campHP = L->campHPMax;
     L->clearBonus = 0;
     L->endT = 1e30f;

@@ -443,6 +443,54 @@ static int find_front(float x, float y, float rmin, float rmax, int skipSeed, fl
     return best < 1e9f;
 }
 
+int aim_is_point(int type) { return type == TT_ARC || type == TT_HOWITZER; }
+float aim_cone_of(const Turret *t) {
+    if (t->type == TT_SCORCHER || t->type == TT_CRYO) return (t->s1 + 4.f) * PI / 180.f;
+    return (t->type == TT_SEED ? 24.f : 22.f) * PI / 180.f;
+}
+float aim_focus_of(const Turret *t) { return t->type == TT_HOWITZER ? t->s1 * 1.4f + 6.f : 26.f; }
+int aim_default(int type) {
+    if (!ST.autoAim) return AIM_MANUAL;
+    int s = SV.aimSel[type];
+    if (s > 0 && s <= AIM_COUNT) return s - 1;
+    if (TT_AIMED[type]) return AIM_MANUAL;
+    return type == TT_HOWITZER ? AIM_DEEP : AIM_FRONT;
+}
+
+static int pick_target(Turret *t, float rmin, float rmax, int skipSeed, float *tx, float *ty) {
+    int mode = t->aimMode;
+    float x = t->x, y = t->y;
+    int c0 = clampi((int)((x - rmax) / GS), 1, GW - 2), c1 = clampi((int)((x + rmax) / GS), 1, GW - 2);
+    int r0 = clampi((int)((y - rmax) / GS), 1, GH - 2), r1 = clampi((int)((y + rmax) / GS), 1, GH - 2);
+    float r2a = rmin * rmin, r2b = rmax * rmax;
+    int man = mode == AIM_MANUAL, pt = man && aim_is_point(t->type), deep = mode == AIM_DEEP || (pt && t->type == TT_HOWITZER);
+    float ca = cosf(t->aim), sa = sinf(t->aim), ch = cosf(aim_cone_of(t)), fr = aim_focus_of(t);
+    float best = -1e30f;
+    int step = rmax > 120 ? 2 : 1;
+    for (int cy = r0; cy <= r1; cy += step)
+        for (int cx = c0; cx <= c1; cx += step) {
+            int c = cy * GW + cx;
+            float n = S->g[c].n;
+            if (n < 0.5f) continue;
+            if (skipSeed && S->chtype[c] == HT_SEED && S->cheat[c] > 40) continue;
+            float px = cx * GS + 1.f, py = cy * GS + 1.f, dx = px - x, dy = py - y, d2 = dx * dx + dy * dy;
+            if (d2 > r2b || d2 < r2a) continue;
+            if (pt) { if (sq(px - t->mpx) + sq(py - t->mpy) > fr * fr) continue; }
+            else if (man) {
+                float d = sqrtf(d2);
+                if (d > 0.5f && dx * ca + dy * sa < d * ch) continue;
+            }
+            float dist = S->dist[(int)py * MW + (int)px], sc;
+            if (deep) {
+                sc = n + S->g[c - 1].n + S->g[c + 1].n + S->g[c - GW].n + S->g[c + GW].n;
+                sc *= 1.f + 0.3f / (1.f + dist * 0.01f);
+            } else if (mode == AIM_LAST) sc = dist + 5.f * fminf(n, 7.f);
+            else sc = -(dist - (skipSeed ? 10.f * fminf(n, 8.f) : 5.f * fminf(n, 7.f)));
+            if (sc > best && (!skipSeed || seedable(cx, cy))) { best = sc; *tx = px; *ty = py; }
+        }
+    return best > -1e30f;
+}
+
 static int ice_new(int ti, float life) {
     for (int i = 0; i < MAXWALLS; i++)
         if (!G.walls[i].alive) {
@@ -484,10 +532,10 @@ static int ice_ok(int p) {
 static void t_cryo(Turret *t, int ti, float dt) {
     t->iceT += dt;
     t->retarget -= dt;
-    if (t->retarget <= 0) { t->retarget = 0.15f; t->hasT = find_first(t->x, t->y, 0, t->range + 4, &t->tx, &t->ty); }
+    if (t->retarget <= 0) { t->retarget = 0.15f; t->hasT = pick_target(t, 0, t->range + 4, 0, &t->tx, &t->ty); }
     t->firing = t->hasT;
-    if (!t->hasT) { t->frost = 0; return; }
-    t->ang = turn_to(t->ang, atan2f(t->ty - t->y, t->tx - t->x), 5 * dt);
+    if (!t->hasT) { t->frost = 0; if (t->aimMode == AIM_MANUAL) t->ang = turn_to(t->ang, t->aim, 4 * dt); return; }
+    t->ang = turn_to(t->ang, t->aimMode == AIM_MANUAL ? t->aim : atan2f(t->ty - t->y, t->tx - t->x), 5 * dt);
     float ca = cosf(t->ang), sa = sinf(t->ang);
     float ox = t->x + ca * 8, oy = t->y + sa * 8;
     float R = t->range, half = t->s1 * PI / 180.f, ch = cosf(half), fr = t->dmg * t->rate;
@@ -616,7 +664,7 @@ static void fire_seed(Turret *t, int ti, float a, float dist, float bud) {
 
 static void t_seeder(Turret *t, int ti, float dt) {
     t->retarget -= dt;
-    if (t->retarget <= 0) { t->retarget = 0.15f; t->hasT = find_front(t->x, t->y, 10, t->range, 1, &t->tx, &t->ty); }
+    if (t->retarget <= 0) { t->retarget = 0.15f; t->hasT = pick_target(t, 10, t->range, 1, &t->tx, &t->ty); }
     if (!t->hasT) return;
     float want = atan2f(t->ty - t->y, t->tx - t->x), da = want - t->ang;
     while (da > PI) da -= 2 * PI;
@@ -785,6 +833,11 @@ int turret_place(int type, int build, int cx, int cy, float aim) {
     t->hp = t->hpMax;
     t->mag = t->magMax;
     t->ang = t->aim = aim;
+    t->aimMode = aim_default(type);
+    {
+        float d = fminf(t->range * 0.6f, 40.f);
+        t->mpx = t->x + cosf(aim) * d; t->mpy = t->y + sinf(aim) * d;
+    }
     t->warm = 1.0f * ST.moveTime;
     t->actCd = 1.5f;
     if (TT_AIMED[type] == 2) {
@@ -847,8 +900,8 @@ static void fire_pellet(Turret *t, int ti, float a) {
 
 static void t_repeater(Turret *t, int ti, float dt) {
     t->retarget -= dt;
-    if (t->retarget <= 0) { t->retarget = 0.12f; t->hasT = find_first(t->x, t->y, 0, t->range, &t->tx, &t->ty); }
-    if (!t->hasT) return;
+    if (t->retarget <= 0) { t->retarget = 0.12f; t->hasT = pick_target(t, 0, t->range, 0, &t->tx, &t->ty); }
+    if (!t->hasT) { if (t->aimMode == AIM_MANUAL) t->ang = turn_to(t->ang, t->aim, 4 * dt); return; }
     float want = atan2f(t->ty - t->y, t->tx - t->x);
     t->ang = turn_to(t->ang, want, 10 * dt);
     if (t->cd > 0 || t->rld > 0) return;
@@ -864,10 +917,10 @@ static void t_repeater(Turret *t, int ti, float dt) {
 
 static void t_scorcher(Turret *t, int ti, float dt) {
     t->retarget -= dt;
-    if (t->retarget <= 0) { t->retarget = 0.15f; t->hasT = find_first(t->x, t->y, 0, t->range + 4, &t->tx, &t->ty); }
+    if (t->retarget <= 0) { t->retarget = 0.15f; t->hasT = pick_target(t, 0, t->range + 4, 0, &t->tx, &t->ty); }
     t->firing = t->hasT;
-    if (!t->hasT) return;
-    float want = atan2f(t->ty - t->y, t->tx - t->x);
+    if (!t->hasT) { if (t->aimMode == AIM_MANUAL) t->ang = turn_to(t->ang, t->aim, 4 * dt); return; }
+    float want = t->aimMode == AIM_MANUAL ? t->aim : atan2f(t->ty - t->y, t->tx - t->x);
     t->ang = turn_to(t->ang, want, 5 * dt);
     float ca = cosf(t->ang), sa = sinf(t->ang);
     float ox = t->x + ca * 8, oy = t->y + sa * 8;
@@ -899,9 +952,9 @@ static void t_scorcher(Turret *t, int ti, float dt) {
     float budget = t->dmg * 16.f * dt;
     if (cnt > 0 && per * cnt > budget) per = budget / cnt;
     for (int k = 0; k < nc; k++) dmg_pix(cone[k], per, ti, 0.1f, ign, 0, &st);
-    for (int k = 0; k < 6; k++) {
-        float a = t->ang + frands() * half * 0.85f, sp = R * (1.5f + frand() * 1.1f), o = frand() * 2;
-        fx_add(ox + ca * o, oy + sa * o, cosf(a) * sp, sinf(a) * sp, 0.22f + frand() * 0.3f, RGBA(255, 200, 60, 255), 3);
+    for (int k = 0; k < 7; k++) {
+        float a = t->ang + frands() * half * 0.85f, sp = R * (3.4f + frand() * 1.6f), o = frand() * 2;
+        fx_add(ox + ca * o, oy + sa * o, cosf(a) * sp, sinf(a) * sp, 0.34f + frand() * 0.24f, RGBA(255, 200, 60, 255), 3);
     }
     if ((xr() & 3) == 0) {
         float a = t->ang + frands() * half, sp = R * (2.2f + frand());
@@ -919,7 +972,7 @@ static void t_arc(Turret *t, int ti, float dt) {
     (void)dt;
     if (t->cd > 0) return;
     float tx, ty;
-    if (!find_first(t->x, t->y, 0, t->range, &tx, &ty)) { t->cd = 0.1f; return; }
+    if (!pick_target(t, 0, t->range, 0, &tx, &ty)) { t->cd = 0.1f; return; }
     t->cd += 1.f / t->rate;
     int cur = particle_near(tx, ty, 3);
     if (cur < 0) return;
@@ -999,6 +1052,11 @@ static void lance_beam(Turret *t, int ti, float a) {
 }
 
 static void t_lance(Turret *t, int ti, float dt) {
+    if (t->aimMode != AIM_MANUAL) {
+        t->retarget -= dt;
+        if (t->retarget <= 0) { t->retarget = 0.2f; t->hasT = pick_target(t, 8, t->range, 0, &t->tx, &t->ty); }
+        if (t->hasT) t->aim = turn_to(t->aim, atan2f(t->ty - t->y, t->tx - t->x), 1.4f * dt);
+    }
     t->ang = t->aim;
     if (t->pend > 0) {
         t->pend -= dt;
@@ -1026,6 +1084,11 @@ static void t_lance(Turret *t, int ti, float dt) {
 static void t_gust(Turret *t, int ti, float dt) {
     (void)ti;
     t->spin += dt * 20;
+    if (t->aimMode != AIM_MANUAL && t->s3 <= 0) {
+        t->retarget -= dt;
+        if (t->retarget <= 0) { t->retarget = 0.2f; t->hasT = pick_target(t, 4, t->range, 0, &t->tx, &t->ty); }
+        if (t->hasT) t->aim = turn_to(t->aim, atan2f(t->ty - t->y, t->tx - t->x), 1.6f * dt);
+    }
     float R = t->range, half = t->s1 * PI / 180.f, ch = cosf(half);
     float ca = cosf(t->aim), sa = sinf(t->aim);
     int radial = t->s3 > 0;
@@ -1111,7 +1174,7 @@ static void t_howitzer(Turret *t, int ti, float dt) {
     if (t->scanT <= 0) {
         t->scanT = 0.5f;
         if (t->tgtT < 1.4f && water_near(t->tgx, t->tgy) && sq(t->tgx - t->x) + sq(t->tgy - t->y) <= sq(t->range)) t->tgtT = 0;
-        else if (find_dense(t->x, t->y, 22, t->range, &tx, &ty)) { t->tgx = tx; t->tgy = ty; t->tgtT = 0; }
+        else if (pick_target(t, 22, t->range, 0, &tx, &ty)) { t->tgx = tx; t->tgy = ty; t->tgtT = 0; }
     }
     int want = t->tgtT < 1.4f;
     t->elev = want ? fminf(1.f, t->elev + dt / 0.55f) : fmaxf(0.f, t->elev - dt / 0.8f);
@@ -1145,6 +1208,19 @@ static void t_howitzer(Turret *t, int ti, float dt) {
 
 static void t_singularity(Turret *t, int ti, float dt) {
     t->spin += dt * 4;
+    if (t->aimMode != AIM_MANUAL) {
+        t->retarget -= dt;
+        if (t->retarget <= 0) {
+            float gx, gy;
+            t->retarget = 0.3f;
+            t->hasT = pick_target(t, 0, t->range, 0, &gx, &gy);
+            if (t->hasT) { t->tgx = gx; t->tgy = gy; }
+        }
+        if (t->hasT) {
+            float dx = t->tgx - t->tx, dy = t->tgy - t->ty, d = sqrtf(dx * dx + dy * dy), mv = 50.f * dt;
+            if (d > mv) { t->tx += dx / d * mv; t->ty += dy / d * mv; } else { t->tx = t->tgx; t->ty = t->tgy; }
+        }
+    }
     if (t->act > 0) {
         t->act -= dt;
         float R = t->s2, cx = t->tx, cy = t->ty;
@@ -1722,6 +1798,7 @@ void preview_turret(int type, int build, int x, int y, float aim, float tx, floa
     if (id < 0) return;
     Turret *t = &G.tur[id];
     t->warm = 0; t->ang = aim;
+    t->aimMode = TT_AIMED[type] ? AIM_MANUAL : type == TT_HOWITZER ? AIM_DEEP : AIM_FRONT;
     if (type == TT_SINGULARITY) { t->tx = tx; t->ty = ty; }
 }
 

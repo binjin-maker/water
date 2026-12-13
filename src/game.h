@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #define GAME_NAME "FLOODLINE"
-#define GAME_VERSION "1.2.8"
+#define GAME_VERSION "1.2.9"
 #define REPO_RAW "https://raw.githubusercontent.com/binjin-maker/water/main/"
 #define EXE_ASSET "FloodlineTD.ex_"
 
@@ -37,12 +37,14 @@ enum { TT_REPEATER, TT_SCORCHER, TT_ARC, TT_LANCE, TT_GUST, TT_HOWITZER, TT_SING
 enum { AB_METEOR, AB_ICEDAM, AB_SKYBOLT, AB_BACKWASH, AB_COUNT };
 enum { CUR_SCRAP, CUR_SEAL, CUR_STAR };
 enum { MODE_NORMAL, MODE_CHALLENGE, MODE_HORDE, MODE_COUNT };
+enum { AIM_MANUAL, AIM_FRONT, AIM_LAST, AIM_DEEP, AIM_COUNT };
 #define NLEVELS 24
 #define LV_NILE (NLEVELS - 1)
 #define MODE_ENDLESS 9
 #define NEND 8
 #define NMAPS (NLEVELS + 4)
 #define PREP_MAX 90.f
+#define CAMP_BASE 2000.f
 
 typedef struct { float n, mx, my, ax, ay, sp, pad0, pad1; } Cell;
 typedef struct {
@@ -137,7 +139,8 @@ typedef struct {
     int footCheck, firing, flv;
     float flashT, mag, magMax, rld, rldMax, idleT, spray, magJ, gsc;
     float elev, scanT, tgtT, tgx, tgy, frost, iceT;
-    int iceW;
+    int iceW, aimMode;
+    float mpx, mpy;
 } Turret;
 #define RGBA(r, g, b, a) (((uint32_t)(r) << 24) | ((uint32_t)(g) << 16) | ((uint32_t)(b) << 8) | (uint32_t)(a))
 
@@ -155,7 +158,7 @@ typedef struct {
     TStat t[TT_COUNT];
     AStat a[AB_COUNT];
     float campHP, scrap, reinforce, wallHP, moveTime, sandbag, grange, gdmg, regen, bounty, landDur, riprap, woodHP;
-    int walls, headStart, secondWind, deep, woodWalls, field;
+    int walls, headStart, secondWind, deep, woodWalls, field, autoAim;
 } Stats;
 extern Stats ST;
 
@@ -185,6 +188,7 @@ typedef struct {
     int dev, seenTips;
     int endBest[NEND];
     uint8_t endMs[NEND];
+    int aimSel[TT_COUNT];
 } Save;
 extern Save SV;
 
@@ -293,6 +297,10 @@ void turret_remove(int i, int refund);
 int wall_place(int x0, int y0, int x1, int y1, int type, int user, float hp, float life);
 double field_cost(const Turret *t);
 void turret_set_flv(int i, int flv);
+int aim_default(int type);
+int aim_is_point(int type);
+float aim_cone_of(const Turret *t);
+float aim_focus_of(const Turret *t);
 void turret_calc(int type, int build, Turret *t);
 void tstat_base(int t, TStat *o);
 int node_ttype(int i);

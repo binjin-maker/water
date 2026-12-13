@@ -18,6 +18,8 @@ Rename `FloodlineTD.ex_` to `FloodlineTD.exe` after downloading, then run it. It
 - **9 turrets, 2 builds each:** Repeater, Scorcher, Arc Coil, Lance, Gust, Howitzer, Singularity, Cryogen, Seeder. Their models change as you upgrade them: armor plating, heat sinks, antennas, hotter weapons and gold trim at mastery.
 - **Cryogen** sprays a cone of frost like a flamethrower. Water it hits freezes into ice that blocks and redirects the flood, then melts (about half the water comes back), and water it can't freeze yet gets chilled and slowed. Lava can't freeze, so the frost cools it down and kills it instead. Flame that touches the ice flashes it straight to steam. Bullets and beams fly over the ice.
 - **Seeder** fires a shotgun blast of seeds. Water they hit turns green and slow, and if it survives long enough it sprouts into patches of grass right in the riverbed. Green water that reaches your camp still hurts. Seeds don't work on lava, so Seeders sit out lava levels. FERTILIZER in the skill tree makes it grow faster.
+- **Targeting.** Turrets start out on manual aim: place one, then click where it should shoot. Guns and sprayers cover a cone in that direction, the Arc Coil and Howitzer cover a circle around the spot you picked. AUTO AIM, a cheap upgrade right next to the start of the skill tree, lets turrets aim themselves: FRONT (water closest to your camp), LAST (water furthest back) or DEEPEST (wherever the most water is). Switch per turret from its panel, press T to cycle or A to re-aim by hand. New turrets of a type use the last mode you picked for it.
+- **Camp HP is the same on every level** (more only from upgrades; levels with two camps get twice as much), so late levels don't hand you a huge cushion.
 - **Reloads.** The Repeater, Lance and Howitzer fire in bursts, then reload (the little yellow bar). QUICK RELOAD in the skill tree and field upgrades speed it up. Idle guns top up between surges.
 - **On Field Upgrades:** a skill tree unlock that turns the damage you deal to water into a currency. Select a turret and press U to buy its 5 temporary levels one at a time. Each level adds damage, fire rate, HP and reload speed, and visibly rebuilds the turret in its own colors: steel trim, plated legs, armor pods, heavy legs and fins, then gold trim and a crest at level 5.
 - **Turret previews:** hover a turret card (or any turret node in the skill tree) to see its live stats with your upgrade bonuses, plus the real turret with your upgrades defending a tiny map against real water.
@@ -50,6 +52,8 @@ Rename `FloodlineTD.ex_` to `FloodlineTD.exe` after downloading, then run it. It
 | Right-drag / arrows | Pan |
 | Right click / Esc | Cancel |
 | M / X | Move / remove the selected turret |
+| A | Aim the selected turret by hand |
+| T | Cycle the selected turret's targeting (needs AUTO AIM) |
 | U | Field upgrade the selected turret (needs ON FIELD UPGRADES) |
 | F11 | Fullscreen |
 

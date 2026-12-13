@@ -13,7 +13,7 @@ enum {
     EF_TUNLOCK, EF_TDMG, EF_TRATE, EF_TRANGE, EF_TCOUNT, EF_THP, EF_TS1, EF_TS2, EF_TBUILD, EF_TBUILDUP, EF_TMASTERY,
     EF_AUNLOCK, EF_APOW, EF_ACD, EF_ARAD, EF_ACHG,
     EF_CAMPHP, EF_SCRAP, EF_REINF, EF_WALLS, EF_WALLHP, EF_MOVE, EF_SANDBAG, EF_GRANGE, EF_GDMG, EF_REGEN, EF_BOUNTY,
-    EF_LANDDUR, EF_HEADSTART, EF_DEEP, EF_SECONDWIND, EF_WOOD, EF_WOODN, EF_WOODHP, EF_FIELD, EF_TRELOAD, EF_TINCEND, EF_TTURN
+    EF_LANDDUR, EF_HEADSTART, EF_DEEP, EF_SECONDWIND, EF_WOOD, EF_WOODN, EF_WOODHP, EF_FIELD, EF_TRELOAD, EF_TINCEND, EF_TTURN, EF_AUTOAIM
 };
 enum { SH_STAT, SH_UNLOCK, SH_BUILD, SH_ROOT };
 
@@ -88,6 +88,7 @@ void tree_build(void) {
     int bounty = addn("bounty", "BOUNTY", "Level clear bonus +25%", CUR_SCRAP, 4, 180, 1.5f, salv, -1, 10, -110, SH_STAT, EF_BOUNTY, 0, 0.25f);
     int ero = addn("ero", "EROSION CONTROL", "All land is 12% tougher", CUR_SCRAP, 5, 160, 1.5f, found, -1, -115, 70, SH_STAT, EF_LANDDUR, 0, 0.12f);
     addn("head", "HEAD START", "Abilities start every level ready", CUR_SEAL, 1, 1, 1, base, -1, 10, -60, SH_UNLOCK, EF_HEADSTART, 0, 1);
+    addn("aim", "AUTO AIM", "Turrets aim themselves: FRONT, LAST or DEEPEST (T)", CUR_SCRAP, 1, 25, 1, base, -1, -36, 24, SH_UNLOCK, EF_AUTOAIM, 0, 1);
     addn("deep", "DEEP POCKETS", "+1 of every turret", CUR_SEAL, 1, 3, 1, salv, -1, -20, -150, SH_UNLOCK, EF_DEEP, 0, 1);
     addn("wind", "SECOND WIND", "Free Backwash when the camp drops below 25%", CUR_STAR, 1, 2, 1, sandb, -1, 60, 100, SH_BUILD, EF_SECONDWIND, 0, 1);
     addn("levee", "LEVEE", "Camp HP +20% per rank", CUR_SCRAP, 4, 220, 1.6f, sandb, -1, 20, 110, SH_STAT, EF_CAMPHP, 0, 0.2f);
@@ -288,6 +289,7 @@ void stats_compute(void) {
         case EF_BOUNTY: ST.bounty += v * r; break;
         case EF_LANDDUR: ST.landDur += v * r; break;
         case EF_HEADSTART: ST.headStart = 1; break;
+        case EF_AUTOAIM: ST.autoAim = 1; break;
         case EF_DEEP: ST.deep = 1; break;
         case EF_SECONDWIND: ST.secondWind = 1; break;
         case EF_WOOD: ST.woodWalls += 2; break;
@@ -413,6 +415,9 @@ void save_write(void) {
     for (int t = 0; t < TT_COUNT; t++) fprintf(f, " %d", SV.buildSel[t]);
     fprintf(f, "\n");
     fprintf(f, "stat %.0f %d %d %d\n", SV.totalKilled, SV.milestones, SV.dev, SV.seenTips);
+    fprintf(f, "asel");
+    for (int t = 0; t < TT_COUNT; t++) fprintf(f, " %d", SV.aimSel[t]);
+    fprintf(f, "\n");
     for (int e = 0; e < NEND; e++)
         if (SV.endBest[e] || SV.endMs[e]) fprintf(f, "end %d %d %d\n", e, SV.endBest[e], SV.endMs[e]);
     fclose(f);
@@ -449,6 +454,12 @@ static void parse_file(const char *path, int progress, int settings) {
             if (i >= 0) {
                 if (NODES[i].maxr >= 0 && a > NODES[i].maxr) a = NODES[i].maxr;
                 NODES[i].rank = a;
+            }
+        } else if (!strncmp(line, "asel", 4)) {
+            char *p = line + 4;
+            for (int t = 0; t < TT_COUNT; t++) {
+                SV.aimSel[t] = (int)strtol(p, &p, 10);
+                if (SV.aimSel[t] < 0 || SV.aimSel[t] > AIM_COUNT) SV.aimSel[t] = 0;
             }
         } else if (!strncmp(line, "bsel", 4)) {
             char *p = line + 4;

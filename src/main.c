@@ -54,7 +54,9 @@ static float shakeX, shakeY;
 static int tool, toolType, toolBuild, aimTurret = -1, selTurret = -1, abSel, wallStage, freeWall;
 static int pendX, pendY;
 static float carryHP = -1;
-static int carryFlv;
+static int carryFlv, carryMode = -1;
+static float carryMpx, carryMpy, carryAim;
+static int need_aim(int type) { return carryMode >= 0 ? carryMode == AIM_MANUAL : aim_default(type) == AIM_MANUAL; }
 static void turret_card_panel(int t, int b, int x, int y, int alignBottom);
 static int wx0, wy0;
 static int paused, pauseMenu, settingsOpen, helpOpen, resultsDone;
@@ -1489,7 +1491,7 @@ static void draw_world_objects(void) {
         }
         if (Lmax < 3) continue;
         int cryo = t->type == TT_CRYO;
-        float L = fminf(Lmax, t->range * 0.74f), h = t->s1 * PI / 180 * 0.55f;
+        float L = fminf(Lmax, t->range * 0.97f), h = t->s1 * PI / 180 * 0.6f;
         Color hot = cryo ? (Color){214, 246, 255, 255} : (Color){255, 236, 160, 255};
         Color mid = cryo ? (Color){150, 214, 255, 255} : (Color){255, 140, 40, 255};
         Color edge = cryo ? (Color){60, 120, 230, 255} : (Color){230, 70, 20, 255};
@@ -1499,7 +1501,7 @@ static void draw_world_objects(void) {
             uint32_t hb = hsh(i * 37 + b, (int)floorf(cyc), 11);
             float d = 2.f + u * L, lat = ((hb & 1023) / 1023.f - 0.5f) * 2.f * h * d * (0.35f + 0.65f * u);
             float x = ox + ca * d - sa * lat, y = oy + sa * d + ca * lat;
-            float r = 1.8f + u * (cryo ? 5.2f : 5.f), a = (1.f - u * u) * (0.55f + 0.45f * ((hb >> 10 & 255) / 255.f));
+            float r = 1.8f + u * (cryo ? 5.2f : 5.f), a = (1.f - u * u * u) * (0.55f + 0.45f * ((hb >> 10 & 255) / 255.f));
             Color in = u < 0.35f ? hot : mid;
             DrawCircleGradient((int)x, (int)y, r, CA(in, a * (cryo ? 0.9f : 0.6f)), CA(edge, 0));
             if (cryo && u < 0.7f) DrawCircleGradient((int)x, (int)y, r * 0.45f, CA(hot, a * 0.7f), CA(mid, 0));
@@ -3016,7 +3018,17 @@ static void draw_tool_overlay_world(void) {
         if (!t->alive || t->fall > 0) continue;
         int show = i == selTurret || (tool == TOOL_NONE && inMap && turret_at(lx, ly) == i);
         if (!show) continue;
-        if (TT_AIMED[t->type] == 1) {
+        if (t->aimMode == AIM_MANUAL && !TT_AIMED[t->type]) {
+            if (aim_is_point(t->type)) {
+                DrawCircleLines((int)t->x, (int)t->y, t->range, (Color){255, 255, 255, 60});
+                DrawCircleLines((int)t->mpx, (int)t->mpy, aim_focus_of(t), (Color){255, 190, 90, 190});
+                DrawLineEx((Vector2){t->x, t->y}, (Vector2){t->mpx, t->mpy}, 1, (Color){255, 190, 90, 90});
+            } else {
+                float h = aim_cone_of(t);
+                for (int s2 = -1; s2 <= 1; s2 += 2) DrawLineEx((Vector2){t->x, t->y}, (Vector2){t->x + cosf(t->aim + s2 * h) * t->range, t->y + sinf(t->aim + s2 * h) * t->range}, 1, (Color){255, 190, 90, 150});
+                DrawLineEx((Vector2){t->x, t->y}, (Vector2){t->x + cosf(t->aim) * t->range, t->y + sinf(t->aim) * t->range}, 1, (Color){255, 190, 90, 70});
+            }
+        } else if (TT_AIMED[t->type] == 1 && t->aimMode == AIM_MANUAL) {
             if (t->type == TT_LANCE) DrawLineEx((Vector2){t->x, t->y}, (Vector2){t->x + cosf(t->aim) * t->range, t->y + sinf(t->aim) * t->range}, 1, (Color){255, 90, 90, 120});
             else if (t->s3 > 0) DrawCircleLines((int)t->x, (int)t->y, t->range, (Color){255, 255, 255, 90});
             else {
@@ -3050,7 +3062,20 @@ static void draw_tool_overlay_world(void) {
         else { px = pendX + 0.f; py = pendY + 0.f; type = toolType; rng = ST.t[toolType].range; if (type == TT_GUST && toolBuild == 2) rng *= 2; }
         float a = atan2f(ly - py, lx - px);
         if (aimTurret < 0) draw_turret(type, toolBuild, px, py, a, T * 3, 0.8f, 0, 1);
-        if (type == TT_LANCE) DrawLineEx((Vector2){px, py}, (Vector2){px + cosf(a) * rng, py + sinf(a) * rng}, 1, (Color){255, 80, 80, 210});
+        if (!TT_AIMED[type]) {
+            Turret tmp;
+            memset(&tmp, 0, sizeof tmp);
+            tmp.type = type;
+            tmp.s1 = aimTurret >= 0 ? G.tur[aimTurret].s1 : ST.t[type].s1;
+            if (aim_is_point(type)) {
+                float d = fminf(sqrtf(sq(lx - px) + sq(ly - py)), rng);
+                DrawCircleLines((int)px, (int)py, rng, (Color){255, 255, 255, 70});
+                DrawCircleLines((int)(px + cosf(a) * d), (int)(py + sinf(a) * d), aim_focus_of(&tmp), (Color){255, 190, 90, 220});
+            } else {
+                float h = aim_cone_of(&tmp);
+                for (int s2 = -1; s2 <= 1; s2 += 2) DrawLineEx((Vector2){px, py}, (Vector2){px + cosf(a + s2 * h) * rng, py + sinf(a + s2 * h) * rng}, 1, (Color){255, 190, 90, 210});
+            }
+        } else if (type == TT_LANCE) DrawLineEx((Vector2){px, py}, (Vector2){px + cosf(a) * rng, py + sinf(a) * rng}, 1, (Color){255, 80, 80, 210});
         else if (type == TT_GUST) {
             float h = ST.t[TT_GUST].s1 * (toolBuild == 2 ? 0.6f : 1) * PI / 180;
             for (int s = -1; s <= 1; s += 2) DrawLineEx((Vector2){px, py}, (Vector2){px + cosf(a + s * h) * rng, py + sinf(a + s * h) * rng}, 1, (Color){255, 255, 255, 170});
@@ -3083,7 +3108,7 @@ static void tool_labels(void) {
     int inMap = lx >= 0 && ly >= 0 && lx < MW && ly < MH && my >= MAPY && my < BAR_Y;
     if (!inMap) return;
     const char *m = NULL;
-    if (tool == TOOL_TURRET) m = TT_AIMED[toolType] ? "click to place, then aim" : "click to place";
+    if (tool == TOOL_TURRET) m = need_aim(toolType) ? "click to place, then aim" : "click to place";
     else if (tool == TOOL_AIM) m = "click to aim";
     else if (tool == TOOL_WALL || tool == TOOL_WOOD || (tool == TOOL_ABIL && abSel == AB_ICEDAM)) m = wallStage ? "click the end point" : "click the start point";
     else if (tool == TOOL_ABIL) m = "click to cast";
@@ -3112,7 +3137,7 @@ static void turret_panel(void) {
     float sx, sy;
     world_to_screen(t->x, t->y, &sx, &sy);
     int am = t->magMax > 0, fl = ST.field;
-    int w = 136, h = 64 + (am ? 10 : 0) + (fl ? 28 : 0), x = (int)sx + 12, y = (int)sy - h / 2;
+    int w = 160, h = 80 + (am ? 10 : 0) + (fl ? 28 : 0), x = (int)sx + 12, y = (int)sy - h / 2;
     if (x + w > SW - 2) x = (int)sx - w - 12;
     if (y < MAPY + 2) y = MAPY + 2;
     if (y + h > BAR_Y - 2) y = BAR_Y - 2 - h;
@@ -3171,17 +3196,48 @@ static void turret_panel(void) {
             }
         } else TS("MAXED OUT", x + w / 2 - TW("MAXED OUT") / 2, yy + 3, field_col(5, 0));
     }
-    int bw = TT_AIMED[t->type] ? 40 : 60;
+    {
+        static const char *MN[AIM_COUNT] = {"AIM", "FRONT", "LAST", "DEEP"};
+        static const char *MD[AIM_COUNT] = {"Shoots only where you point it", "Water closest to your camp", "Water furthest from your camp", "Wherever the water is deepest"};
+        int ty = y + h - 34, tw = (w - 8 - 6) / AIM_COUNT;
+        for (int m = 0; m < AIM_COUNT; m++) {
+            int ok = m == AIM_MANUAL || ST.autoAim, bx = x + 4 + m * (tw + 2);
+            Color c = t->aimMode == m ? (Color){60, 96, 150, 255} : UI_PANEL2;
+            if (button(bx, ty, tw, 14, MN[m], ok, c)) {
+                if (m == AIM_MANUAL) { tool = TOOL_AIM; aimTurret = selTurret; return; }
+                t->aimMode = m; t->retarget = 0; t->scanT = 0; t->tgtT = 9.f;
+                SV.aimSel[t->type] = m + 1;
+            }
+            if (in(bx, ty, tw, 14)) {
+                tip(UI_TEXT, m == AIM_MANUAL ? "MANUAL AIM" : MN[m]);
+                tip(UI_DIM, "%s", MD[m]);
+                if (!ok) tip(UI_GOLD, "Unlock AUTO AIM in the skill tree");
+                else if (m == AIM_MANUAL) tip(UI_DIM, "Click, then click where to aim (A)");
+                else tip(UI_DIM, "T cycles targeting");
+            }
+        }
+    }
+    int bw = 72;
     if (button(x + 4, y + h - 18, bw, 14, "MOVE", 1, UI_PANEL2) || IsKeyPressed(KEY_M)) {
         tool = TOOL_TURRET; toolType = t->type; toolBuild = t->build;
         carryHP = t->hp / t->hpMax;
         carryFlv = t->flv;
+        carryMode = t->aimMode; carryAim = t->aim; carryMpx = t->mpx - t->x; carryMpy = t->mpy - t->y;
         turret_remove(selTurret, 1);
         selTurret = -1;
         return;
     }
-    if (TT_AIMED[t->type] && button(x + 4 + bw + 2, y + h - 18, bw, 14, "AIM", 1, UI_PANEL2)) { tool = TOOL_AIM; aimTurret = selTurret; return; }
-    int rx = x + 4 + (bw + 2) * (TT_AIMED[t->type] ? 2 : 1);
+    if (IsKeyPressed(KEY_A)) { tool = TOOL_AIM; aimTurret = selTurret; return; }
+    if (IsKeyPressed(KEY_T)) {
+        if (!ST.autoAim) { sfx_play(SFX_DENY); say("Unlock AUTO AIM in the skill tree"); }
+        else {
+            int m = t->aimMode % (AIM_COUNT - 1) + 1;
+            t->aimMode = m; t->retarget = 0; t->scanT = 0; t->tgtT = 9.f;
+            SV.aimSel[t->type] = m + 1;
+            sfx_play(SFX_CLICK);
+        }
+    }
+    int rx = x + 4 + bw + 2;
     if (button(rx, y + h - 18, x + w - 4 - rx, 14, "REMOVE", 1, (Color){90, 40, 44, 255}) || IsKeyPressed(KEY_DELETE) || IsKeyPressed(KEY_X)) {
         turret_remove(selTurret, 1);
         selTurret = -1;
@@ -3190,7 +3246,7 @@ static void turret_panel(void) {
 
 static void cancel_tool(void) {
     tool = TOOL_NONE; wallStage = 0; aimTurret = -1;
-    carryHP = -1; carryFlv = 0;
+    carryHP = -1; carryFlv = 0; carryMode = -1;
 }
 
 static void world_input(void) {
@@ -3216,36 +3272,37 @@ static void world_input(void) {
     if (!inMap || uiUsed || !mpress) return;
     if (tool == TOOL_TURRET) {
         if (!turret_can_place(toolType, lx, ly)) { sfx_play(SFX_DENY); return; }
-        if (TT_AIMED[toolType]) { tool = TOOL_AIM; aimTurret = -1; pendX = lx; pendY = ly; return; }
-        int id = turret_place(toolType, toolBuild, lx, ly, -PI / 2);
+        if (need_aim(toolType)) { tool = TOOL_AIM; aimTurret = -1; pendX = lx; pendY = ly; return; }
+        int id = turret_place(toolType, toolBuild, lx, ly, carryMode >= 0 ? carryAim : -PI / 2);
         if (id >= 0 && carryFlv > 0) { turret_set_flv(id, carryFlv); carryFlv = 0; }
         if (id >= 0 && carryHP >= 0) { G.tur[id].hp = G.tur[id].hpMax * carryHP; carryHP = -1; }
+        if (id >= 0 && carryMode >= 0) {
+            Turret *t = &G.tur[id];
+            t->aimMode = carryMode; t->mpx = t->x + carryMpx; t->mpy = t->y + carryMpy;
+            carryMode = -1;
+        }
         if (id >= 0 && !(IsKeyDown(KEY_LEFT_SHIFT) && turret_avail(toolType) > 0)) tool = TOOL_NONE;
     } else if (tool == TOOL_AIM) {
-        if (aimTurret >= 0) {
-            Turret *t = &G.tur[aimTurret];
-            float a = atan2f(ly - t->y, lx - t->x);
-            t->aim = a; t->ang = a;
-            if (t->type == TT_SINGULARITY) {
-                float d = fminf(sqrtf(sq(lx - t->x) + sq(ly - t->y)), t->range);
-                t->tx = t->x + cosf(a) * d; t->ty = t->y + sinf(a) * d;
-            }
-            sfx_play(SFX_CLICK);
-            tool = TOOL_NONE; aimTurret = -1;
-        } else {
-            float a = atan2f((float)(ly - pendY), (float)(lx - pendX));
-            int id = turret_place(toolType, toolBuild, pendX, pendY, a);
+        Turret *t = NULL;
+        if (aimTurret >= 0) t = &G.tur[aimTurret];
+        else {
+            int id = turret_place(toolType, toolBuild, pendX, pendY, atan2f((float)(ly - pendY), (float)(lx - pendX)));
             if (id >= 0) {
-                Turret *t = &G.tur[id];
+                t = &G.tur[id];
                 if (carryFlv > 0) { turret_set_flv(id, carryFlv); carryFlv = 0; }
                 if (carryHP >= 0) { t->hp = t->hpMax * carryHP; carryHP = -1; }
-                if (t->type == TT_SINGULARITY) {
-                    float d = fminf(sqrtf(sq(lx - t->x) + sq(ly - t->y)), t->range);
-                    t->tx = t->x + cosf(a) * d; t->ty = t->y + sinf(a) * d;
-                }
+                carryMode = -1;
             } else sfx_play(SFX_DENY);
-            tool = TOOL_NONE;
         }
+        if (t) {
+            float a = atan2f(ly - t->y, lx - t->x), d = fminf(sqrtf(sq(lx - t->x) + sq(ly - t->y)), t->range);
+            t->aim = a; t->ang = a; t->aimMode = AIM_MANUAL;
+            t->mpx = t->x + cosf(a) * d; t->mpy = t->y + sinf(a) * d;
+            if (t->type == TT_SINGULARITY) { t->tx = t->mpx; t->ty = t->mpy; }
+            if (t->type == TT_HOWITZER) t->tgtT = 9.f;
+            sfx_play(SFX_CLICK);
+        }
+        tool = TOOL_NONE; aimTurret = -1;
     } else if (tool == TOOL_WALL) {
         if (!wallStage) { wallStage = 1; wx0 = lx; wy0 = ly; sfx_play(SFX_CLICK); }
         else {
@@ -3394,14 +3451,14 @@ static void draw_help(void) {
         "It runs downhill to your camp. Don't let it in.",
         "",
         "1-9     pick a turret (press again to switch build)",
-        "Click   place it on solid ground. Lance/Gust/Void: click to aim",
+        "Click   place it, then click again to aim it",
         "F       reinforce a bank - click start, click end",
         "G       wood wall (unlock CARPENTRY) - start, end",
         "Z       remove a barricade / pick up a wood wall",
         "Q W E R abilities (unlocked in the skill tree)",
         "Space   start the flood / pause    Tab  game speed",
         "Wheel   zoom    right-drag / arrows  pan",
-        "Right   cancel   M move   X remove selected turret",
+        "Right cancel  M move  X remove  A aim  T targeting",
         "U       field upgrade the selected turret (ON FIELD UPGRADES)",
         "",
         "Water eats the banks. Turrets on crumbling ground fall in,",
@@ -3867,18 +3924,17 @@ static void shots_new(void) {
         enter_level(0, 0);
         helpOpen = 0;
         rng_seed(71 + v);
-        int ty[3] = {v ? TT_CRYO : TT_SCORCHER, v ? TT_CRYO : TT_SCORCHER, v ? TT_CRYO : TT_SCORCHER};
-        auto_place(ty, 3);
+        place_near(v ? TT_CRYO : TT_SCORCHER, 172, 148, -PI / 2);
+        place_near(v ? TT_CRYO : TT_SCORCHER, 262, 128, -PI / 2);
         G.L.started = 1;
         run_sim(G.L.surges[0].t0 + 12.f);
-        int f = -1, run = 0;
-        for (int guard = 0; guard < 2400; guard++) {
+        int f = -1, streak[MAXTUR] = {0};
+        for (int guard = 0; guard < 3600 && f < 0; guard++) {
             T += 1 / 60.f; frameNo++; game_update(1 / 60.f);
-            int ff = -1;
-            for (int i = 0; i < G.ntur; i++) if (G.tur[i].alive && G.tur[i].firing) { ff = i; break; }
-            if (ff >= 0 && ff == f) run++;
-            else { f = ff; run = 0; }
-            if (f >= 0 && run >= 12) break;
+            for (int i = 0; i < G.ntur; i++) {
+                streak[i] = G.tur[i].alive && G.tur[i].firing ? streak[i] + 1 : 0;
+                if (streak[i] >= 14) { f = i; break; }
+            }
         }
         if (f >= 0) { camZ = 3; camX = G.tur[f].x + cosf(G.tur[f].ang) * 20; camY = G.tur[f].y + sinf(G.tur[f].ang) * 20; cam_clamp(); }
         paused = 1; frame_draw(0); paused = 0;
@@ -3936,6 +3992,43 @@ static void shots_dams(void) {
     }
 }
 
+static void set_rank(const char *k, int r);
+static void shots_aim(void) {
+    SV.dev = 1;
+    profile(2);
+    set_rank("aim", 0);
+    stats_compute();
+    enter_level(0, 0);
+    helpOpen = 0;
+    G.L.started = 1;
+    run_sim(G.L.surges[0].t0 + 8.f);
+    int id = place_near(TT_REPEATER, 300, 150, PI / 2);
+    int id2 = place_near(TT_HOWITZER, 210, 150, 0.6f);
+    run_sim(3.f);
+    selTurret = id;
+    mx = -100; my = -100;
+    for (int k = 0; k < 4; k++) { T += 1 / 60.f; frame_draw(1 / 60.f); }
+    paused = 1; frame_draw(0); paused = 0;
+    shot("64_panel_manual");
+    selTurret = id2;
+    paused = 1; frame_draw(0); paused = 0;
+    shot("64b_howitzer_manual");
+    set_rank("aim", 1);
+    stats_compute();
+    G.tur[id].aimMode = AIM_FRONT;
+    selTurret = id;
+    paused = 1; frame_draw(0); paused = 0;
+    shot("65_panel_auto");
+    selTurret = -1;
+    tool = TOOL_AIM; aimTurret = id;
+    mx = 360; my = MAPY + 120;
+    for (int k = 0; k < 3; k++) { T += 1 / 60.f; frame_draw(1 / 60.f); }
+    paused = 1; frame_draw(0); paused = 0;
+    shot("66_aim_preview");
+    tool = TOOL_NONE; aimTurret = -1;
+    mx = my = -100;
+}
+
 static void shots_ui(void) {
     SV.dev = 1;
     profile(4);
@@ -3964,6 +4057,7 @@ static void shots_ui(void) {
 
 static void shots_run(void) {
     if (getenv("SHOTS_UI")) { shots_ui(); return; }
+    if (getenv("SHOTS_AIM")) { shots_aim(); return; }
     if (getenv("SHOTS_NEW")) { shots_new(); return; }
     if (getenv("SHOTS_DAMS")) { shots_dams(); return; }
     SV.dev = 1;
@@ -4354,7 +4448,7 @@ static void set_rank(const char *k, int r) {
 static void profile(int p) {
     for (int i = 0; i < NNODES; i++) NODES[i].rank = 0;
     set_rank("rep_unl", 1);
-    if (p >= 1) { set_rank("base", 1); set_rank("rep_dmg", 2); set_rank("rep_cnt", 1); }
+    if (p >= 1) { set_rank("aim", 1); set_rank("base", 1); set_rank("rep_dmg", 2); set_rank("rep_cnt", 1); }
     if (p >= 2) { set_rank("rep_dmg", 4); set_rank("rep_rate", 2); set_rank("rep_cnt", 2); set_rank("sco_unl", 1); set_rank("sco_dmg", 1); set_rank("salv", 1); }
     if (p >= 3) {
         set_rank("rep_dmg", 6); set_rank("rep_rate", 4); set_rank("rep_rng", 2); set_rank("rep_cnt", 3); set_rank("rep_hp", 2); set_rank("rep_s1", 2);
@@ -4371,6 +4465,7 @@ static void profile(int p) {
         }
     }
     if (p >= 5) for (int i = 0; i < NNODES; i++) NODES[i].rank = NODES[i].maxr > 0 ? NODES[i].maxr : 3;
+    if (getenv("BENCH_MANUAL")) set_rank("aim", 0);
     stats_compute();
 }
 static int benchOnly = -1, benchN = 4;
