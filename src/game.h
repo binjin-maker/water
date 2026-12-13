@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #define GAME_NAME "FLOODLINE"
-#define GAME_VERSION "1.2.6"
+#define GAME_VERSION "1.2.7"
 #define REPO_RAW "https://raw.githubusercontent.com/binjin-maker/water/main/"
 #define EXE_ASSET "FloodlineTD.ex_"
 
@@ -37,7 +37,10 @@ enum { TT_REPEATER, TT_SCORCHER, TT_ARC, TT_LANCE, TT_GUST, TT_HOWITZER, TT_SING
 enum { AB_METEOR, AB_ICEDAM, AB_SKYBOLT, AB_BACKWASH, AB_COUNT };
 enum { CUR_SCRAP, CUR_SEAL, CUR_STAR };
 enum { MODE_NORMAL, MODE_CHALLENGE, MODE_HORDE, MODE_COUNT };
-#define NLEVELS 19
+#define NLEVELS 24
+#define LV_NILE (NLEVELS - 1)
+#define MODE_ENDLESS 9
+#define NEND 8
 
 typedef struct { float n, mx, my, ax, ay, sp, pad0, pad1; } Cell;
 typedef struct {
@@ -82,6 +85,7 @@ typedef struct {
     const char *chName, *chDesc;
 } LevelInfo;
 extern const LevelInfo LEVELS[NLEVELS];
+extern const int END_LV[NEND];
 
 typedef struct {
     int level, mode;
@@ -97,6 +101,8 @@ typedef struct {
     double totalDrops, totalHP;
     float t, endT, recede;
     int started, finished, won, perfect;
+    int endless, eBase, eDone, eType;
+    float eD0, eHP, eDur, eGap, ePay;
 } LevelRun;
 
 #define MAXWALLS 128
@@ -169,6 +175,8 @@ typedef struct {
     int fullscreen, showFps, shake;
     int buildSel[TT_COUNT];
     int dev, seenTips;
+    int endBest[NEND];
+    uint8_t endMs[NEND];
 } Save;
 extern Save SV;
 
@@ -243,6 +251,7 @@ int dmg_particle(int i, float d, int src);
 
 void level_generate(int level, int mode, LevelRun *L);
 void level_spawn_update(LevelRun *L, float dt);
+void level_generate_endless(int level, LevelRun *L);
 
 void tree_build(void);
 void stats_compute(void);

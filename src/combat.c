@@ -1690,7 +1690,8 @@ void game_start_level(int level, int mode) {
     for (int i = 0; i < MAXTUR; i++) G.tur[i].alive = 0;
     for (int i = 0; i < MAXWALLS; i++) G.walls[i].alive = 0;
     G.ntur = G.nwalls = 0;
-    level_generate(level, mode, &G.L);
+    if (mode == MODE_ENDLESS) level_generate_endless(level, &G.L);
+    else level_generate(level, mode, &G.L);
     memset(G.used, 0, sizeof G.used);
     memset(G.lost, 0, sizeof G.lost);
     G.wallsUsed = 0;

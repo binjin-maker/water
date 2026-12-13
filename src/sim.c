@@ -548,7 +548,7 @@ void sim_refresh_grid(void) {
 }
 
 void sim_step(float dt) {
-    if ((stepNo++ & 31) == 0 && S->np > 2000) spatial_sort();
+    if ((stepNo++ & 31) == 0 && S->np > 2000) { spatial_sort(); sim_build_lists(); }
     par_run(ph_splat, 0);
     par_run(ph_reduce, 0);
     par_run(ph_accel, 0);

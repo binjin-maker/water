@@ -378,7 +378,7 @@ void save_write(void) {
     snprintf(tmp, sizeof tmp, "%s.tmp", path);
     FILE *f = fopen(tmp, "w");
     if (!f) return;
-    fprintf(f, "v 1\n");
+    fprintf(f, "v 2\n");
     fprintf(f, "cur %.3f %.0f %.0f\n", SV.cur[0], SV.cur[1], SV.cur[2]);
     for (int l = 0; l < NLEVELS; l++)
         fprintf(f, "lv %d %d %d %d %d %d %d %.3f %.3f %.3f\n", l, SV.clr[l][0], SV.clr[l][1], SV.clr[l][2], SV.perf[l][0], SV.perf[l][1], SV.perf[l][2], SV.best[l][0], SV.best[l][1], SV.best[l][2]);
@@ -390,6 +390,8 @@ void save_write(void) {
     for (int t = 0; t < TT_COUNT; t++) fprintf(f, " %d", SV.buildSel[t]);
     fprintf(f, "\n");
     fprintf(f, "stat %.0f %d %d %d\n", SV.totalKilled, SV.milestones, SV.dev, SV.seenTips);
+    for (int e = 0; e < NEND; e++)
+        if (SV.endBest[e] || SV.endMs[e]) fprintf(f, "end %d %d %d\n", e, SV.endBest[e], SV.endMs[e]);
     fclose(f);
     remove(path);
     rename(tmp, path);
@@ -402,14 +404,17 @@ void save_read(void) {
     FILE *f = fopen(path, "r");
     if (!f) return;
     char line[512];
+    int ver = 1;
     while (fgets(line, sizeof line, f)) {
         char key[64];
         int a, b, c, d, e, g, h;
         float x, y, z;
         double dd;
-        if (sscanf(line, "mus %f", &x) == 1) SV.volMusic = clampf(x, 0, 1);
+        if (sscanf(line, "v %d", &a) == 1) ver = a;
+        else if (sscanf(line, "mus %f", &x) == 1) SV.volMusic = clampf(x, 0, 1);
         else if (sscanf(line, "cur %lf %f %f", &dd, &x, &y) == 3) { SV.cur[0] = dd; SV.cur[1] = x; SV.cur[2] = y; }
         else if (sscanf(line, "lv %d %d %d %d %d %d %d %f %f %f", &a, &b, &c, &d, &e, &g, &h, &x, &y, &z) == 10) {
+            if (ver < 2 && a == 18) a = LV_NILE;
             if (a >= 0 && a < NLEVELS) {
                 SV.clr[a][0] = (uint8_t)b; SV.clr[a][1] = (uint8_t)c; SV.clr[a][2] = (uint8_t)d;
                 SV.perf[a][0] = (uint8_t)e; SV.perf[a][1] = (uint8_t)g; SV.perf[a][2] = (uint8_t)h;
@@ -431,6 +436,8 @@ void save_read(void) {
             }
         } else if (sscanf(line, "stat %lf %d %d %d", &dd, &a, &b, &c) == 4) {
             SV.totalKilled = dd; SV.milestones = a; SV.dev = b; SV.seenTips = c;
+        } else if (sscanf(line, "end %d %d %d", &a, &b, &c) == 3) {
+            if (a >= 0 && a < NEND) { SV.endBest[a] = b > 0 ? b : 0; SV.endMs[a] = (uint8_t)(c & 7); }
         }
     }
     fclose(f);

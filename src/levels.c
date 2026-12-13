@@ -19,8 +19,15 @@ const LevelInfo LEVELS[NLEVELS] = {
     {"FROZEN FALLS", "Two glaciers feed one lake.", THEME_SNOW, "AVALANCHE", "Erosion x2.5, turrets -25% HP"},
     {"CALDERA", "Lava circles the camp. Then it doesn't.", THEME_LAVA, "ERUPTION", "Lava +40% HP, +2 surges"},
     {"THE FLOODGATE", "The reservoir is full. The dam isn't.", THEME_MEADOW, "DAM BREAK", "Surges are twice as big"},
+    {"CONFLUENCE", "Two rivers meet. Neither one slows down.", THEME_MEADOW, "DOUBLE TROUBLE", "Drops +40%"},
+    {"THE CANALS", "Stone canals cut up the farmland. Water takes every route.", THEME_CANYON, "OPEN SLUICES", "The flood moves 35% faster"},
+    {"MUDFLATS", "Braided channels in soft mud. They wander.", THEME_MARSH, "SINKHOLES", "Erosion x3"},
+    {"PERMAFROST", "Three glaciers and a sheet of ice. All of it melts.", THEME_SNOW, "DEEP FREEZE", "Drops have +50% HP"},
+    {"OBSIDIAN FLATS", "Two vents pour lava across the glass plains.", THEME_LAVA, "SUPERHEATED", "Lava +40% HP and 20% faster"},
     {"THE NILE", "A dirt dam holds back a LOT of water. Don't let it through.", THEME_SAND, "FLOOD SEASON", "Drops +50% and 25% tougher"},
 };
+
+const int END_LV[NEND] = {0, 2, 3, 4, 7, 9, 10, 18};
 
 typedef struct { float x, y, w; } PP;
 
@@ -299,6 +306,11 @@ static const SchT SCH[NLEVELS] = {
     {11, 12000, 1.20f, 23, 7, 170, 8400},
     {10, 7000, 1.20f, 24, 7, 330, 8400},
     {13, 14000, 1.19f, 25, 6, 180, 10000},
+    {12, 15000, 1.19f, 25, 7, 220, 10500},
+    {12, 15000, 1.19f, 25, 7, 250, 11000},
+    {12, 16000, 1.18f, 26, 7, 290, 11500},
+    {12, 15000, 1.18f, 26, 7, 330, 12000},
+    {12, 12000, 1.19f, 26, 7, 660, 12000},
     {12, 20000, 1.17f, 28, 7, 700, 14000},
 };
 
@@ -604,6 +616,155 @@ static void lv_gate(LevelRun *L) {
     g_beach(MAT_SAND, 2);
 }
 
+static float pl_dist(float x, float y, const PP *pts, int n) {
+    float best = 1e18f;
+    for (int i = 0; i < n - 1; i++) {
+        float ax = pts[i].x, ay = pts[i].y, dx = pts[i + 1].x - ax, dy = pts[i + 1].y - ay, L2 = dx * dx + dy * dy;
+        float t = L2 > 0 ? clampf(((x - ax) * dx + (y - ay) * dy) / L2, 0, 1) : 0;
+        float d = sq(ax + dx * t - x) + sq(ay + dy * t - y);
+        if (d < best) best = d;
+    }
+    return sqrtf(best);
+}
+static void rocks_away(int n, float rmin, float rmax, float clear, const PP *const *paths, const int *np, int npaths, float cx, float cy) {
+    for (int k = 0, tries = 0; k < n && tries < 400; tries++) {
+        float x = 30 + frand() * 580, y = 24 + frand() * 264, r = rmin + frand() * (rmax - rmin), d = 1e9f;
+        for (int q = 0; q < npaths; q++) d = fminf(d, pl_dist(x, y, paths[q], np[q]));
+        if (d < r + clear || sq(x - cx) + sq(y - cy) < sq(r + 50)) continue;
+        g_disk(x, y, r, MAT_ROCK, 4);
+        k++;
+    }
+}
+
+static void lv_confluence(LevelRun *L) {
+    g_fill(MAT_GRASS);
+    PP a[] = {{96, -12, 22}, {104, 46, 22}, {160, 96, 24}, {236, 138, 26}, {296, 162, 28}};
+    PP b[] = {{-12, 252, 22}, {64, 248, 22}, {146, 226, 24}, {226, 194, 26}, {296, 172, 28}};
+    PP m[] = {{296, 166, 30}, {360, 150, 34}, {430, 118, 36}, {500, 110, 36}, {556, 130, 34}, {592, 160, 32}};
+    g_path(a, 5, 3); g_path(b, 5, 3); g_path(m, 6, 4);
+    const PP *ps[3] = {a, b, m};
+    int np[3] = {5, 5, 6};
+    rocks_away(8, 6, 13, 22, ps, np, 3, 592, 160);
+    for (int y = 0; y < MH; y++)
+        for (int x = 0; x < MW; x++) {
+            int q = y * MW + x;
+            if (S->land[q] && S->mat[q] == MAT_GRASS && fbm(x * 0.03f, y * 0.03f, gseed + 35) > 0.64f) S->mat[q] = MAT_DIRT;
+        }
+    g_disk(394, 138, 7, MAT_SAND, 2);
+    g_disk(470, 114, 6, MAT_SAND, 2);
+    add_src(L, 96, 5, 10, 0.1f, 1);
+    add_src(L, 5, 252, 10, 1, -0.05f);
+    add_camp(L, 592, 162, 15);
+    g_beach(MAT_SAND, 2);
+}
+
+static void lv_canals(LevelRun *L) {
+    g_fill(MAT_ROCK);
+    g_rect_noise(8, 8, 632, 304, MAT_DIRT, 5);
+    static const int VX[5] = {70, 190, 310, 430, 550}, HY[4] = {42, 118, 194, 270};
+    PP seg[2];
+    for (int i = 0; i < 5; i++) { seg[0] = (PP){(float)VX[i], (float)HY[0], 12}; seg[1] = (PP){(float)VX[i], (float)HY[3], 12}; g_path(seg, 2, 0.6f); }
+    for (int j = 0; j < 4; j++) { seg[0] = (PP){(float)VX[0], (float)HY[j], 12}; seg[1] = (PP){(float)VX[4], (float)HY[j], 12}; g_path(seg, 2, 0.6f); }
+    PP in[] = {{-12, (float)HY[0], 14}, {(float)VX[0], (float)HY[0], 12}};
+    PP out[] = {{(float)VX[4], (float)HY[3], 12}, {604, (float)HY[3], 14}};
+    g_path(in, 2, 0.6f); g_path(out, 2, 0.6f);
+    static const float GAP[10][2] = {{130, 49}, {250, 111}, {183, 160}, {317, 236}, {370, 187}, {423, 80}, {490, 125}, {557, 230}, {110, 201}, {490, 263}};
+    for (int y = 0; y < MH; y++)
+        for (int x = 0; x < MW; x++) {
+            int q = y * MW + x;
+            if (!S->land[q] || S->mat[q] == MAT_ROCK) continue;
+            float d = 1e9f;
+            for (int i = 0; i < 5; i++) if (y >= HY[0] - 9 && y <= HY[3] + 9) d = fminf(d, fabsf(x - VX[i]));
+            for (int j = 0; j < 4; j++) if (x >= VX[0] - 9 && x <= VX[4] + 9) d = fminf(d, fabsf(y - HY[j]));
+            if (y > HY[0] - 9 && y < HY[0] + 9 && x < VX[0]) d = fminf(d, fabsf(y - HY[0]));
+            if (y > HY[3] - 9 && y < HY[3] + 9 && x > VX[4]) d = fminf(d, fabsf(y - HY[3]));
+            if (d < 6.f || d > 9.5f) continue;
+            int gap = 0;
+            for (int k = 0; k < 10 && !gap; k++) if (sq(x - GAP[k][0]) + sq(y - GAP[k][1]) < 30.f) gap = 1;
+            if (!gap) g_setland(x, y, MAT_ROCK);
+        }
+    for (int y = 0; y < MH; y++)
+        for (int x = 0; x < MW; x++) {
+            int q = y * MW + x;
+            if (S->land[q] && S->mat[q] == MAT_DIRT && fbm(x * 0.05f, y * 0.05f, gseed + 31) > 0.6f) S->mat[q] = MAT_GRASS;
+        }
+    add_src(L, 5, (float)HY[0], 9, 1, 0);
+    add_camp(L, 604, (float)HY[3], 15);
+}
+
+static void lv_mudflats(LevelRun *L) {
+    g_fill(MAT_DIRT);
+    for (int y = 0; y < MH; y++)
+        for (int x = 0; x < MW; x++) {
+            int q = y * MW + x;
+            float n = fbm(x * 0.025f, y * 0.025f, gseed + 41);
+            if (n > 0.6f) S->mat[q] = MAT_SAND;
+            else if (n < 0.36f) S->mat[q] = MAT_GRASS;
+        }
+    PP br[6][12];
+    for (int k = 0; k < 6; k++) {
+        int n = 0;
+        br[k][n++] = (PP){-12, 152 + (k - 2.5f) * 5, 12};
+        for (int i = 1; i <= 9; i++) {
+            float t = i / 10.f, spread = sinf(t * PI) * 128;
+            br[k][n++] = (PP){t * 590, 156 + (k - 2.5f) / 2.5f * spread + frands() * 12, 8 + frand() * 5};
+        }
+        br[k][n++] = (PP){596, 158, 14};
+        g_path(br[k], 11, 3);
+    }
+    for (int c = 0; c < 9; c++) {
+        int k = (int)(frand() * 5), i = 2 + (int)(frand() * 6), up = frand() < 0.5f;
+        PP x[2] = {br[k + up][i], br[k + 1 - up][i + 1]};
+        x[0].w = x[1].w = 7;
+        g_path(x, 2, 2);
+    }
+    for (int k = 0; k < 16; k++) {
+        float x = 60 + frand() * 480, y = 30 + frand() * 252;
+        g_disk(x, y, 4 + frand() * 6, MAT_BED, 3);
+    }
+    add_src(L, 5, 152, 11, 1, 0);
+    add_camp(L, 596, 158, 15);
+    g_beach(MAT_SAND, 1);
+}
+
+static void lv_permafrost(LevelRun *L) {
+    g_fill(MAT_SNOW);
+    for (int y = 0; y < MH; y++)
+        for (int x = 0; x < MW; x++) {
+            float n = fbm(x * 0.018f, y * 0.018f, gseed + 43), band = fabsf(y - 146.f) / 110.f;
+            if (n - band * band * 0.3f > 0.5f) g_setland(x, y, MAT_ICE);
+        }
+    PP a[] = {{100, -12, 20}, {108, 50, 20}, {164, 118, 20}, {214, 196, 22}, {286, 268, 24}};
+    PP b[] = {{320, -12, 20}, {328, 62, 20}, {300, 136, 20}, {336, 206, 22}, {320, 268, 24}};
+    PP c[] = {{540, -12, 20}, {532, 50, 20}, {476, 118, 20}, {426, 196, 22}, {354, 268, 24}};
+    g_path(a, 5, 3); g_path(b, 5, 3); g_path(c, 5, 3);
+    const PP *ps[3] = {a, b, c};
+    int np[3] = {5, 5, 5};
+    rocks_away(7, 5, 11, 18, ps, np, 3, 320, 286);
+    add_src(L, 100, 5, 9, 0.1f, 1);
+    add_src(L, 320, 5, 9, 0, 1);
+    add_src(L, 540, 5, 9, -0.1f, 1);
+    add_camp(L, 320, 286, 16);
+}
+
+static void lv_obsidian(LevelRun *L) {
+    g_fill(MAT_BASALT);
+    PP a[] = {{-12, 44, 26}, {90, 62, 26}, {168, 118, 28}, {228, 192, 28}, {292, 266, 28}};
+    PP b[] = {{652, 44, 26}, {550, 62, 26}, {472, 118, 28}, {412, 192, 28}, {348, 266, 28}};
+    g_path(a, 5, 2); g_path(b, 5, 2);
+    const PP *ps[2] = {a, b};
+    int np[2] = {5, 5};
+    rocks_away(12, 7, 16, 20, ps, np, 2, 320, 284);
+    for (int q = 0; q < 2; q++)
+        for (int i = 1; i < 4; i++) {
+            PP p0 = ps[q][i], p1 = ps[q][i + 1];
+            g_disk(p0.x + (p1.x - p0.x) * 0.5f, p0.y + (p1.y - p0.y) * 0.5f, 4, MAT_ROCK, 1);
+        }
+    add_src(L, 5, 44, 10, 1, 0.2f);
+    add_src(L, 634, 44, 10, -1, 0.2f);
+    add_camp(L, 320, 284, 16);
+}
+
 static float nile_dam_x(float y, float *th) {
     float fy = y / (MH - 1);
     *th = 20.f + 14.f * (1.f - sinf(PI * fy));
@@ -691,13 +852,18 @@ void level_generate(int level, int mode, LevelRun *L) {
     case 15: lv_falls(L); break;
     case 16: lv_caldera(L); break;
     case 17: lv_gate(L); break;
-    case 18: lv_nile(L); break;
+    case 18: lv_confluence(L); break;
+    case 19: lv_canals(L); break;
+    case 20: lv_mudflats(L); break;
+    case 21: lv_permafrost(L); break;
+    case 22: lv_obsidian(L); break;
+    case LV_NILE: lv_nile(L); break;
     default: lv_deluge(L); break;
     }
     g_finish(L);
-    if (level == 18) nile_harden();
+    if (level == LV_NILE) nile_harden();
     rng_seed(777u + (uint32_t)level * 31u);
-    g_decorate(S->theme, level == 3 || level == 8 || level == 12 ? 260 : 420);
+    g_decorate(S->theme, level == 3 || level == 8 || level == 12 || level == 19 ? 260 : 420);
     const SchT *sc = &SCH[level];
     int type = LEVELS[level].theme == THEME_LAVA ? PT_LAVA : PT_WATER;
     int n = sc->n;
@@ -709,7 +875,7 @@ void level_generate(int level, int mode, LevelRun *L) {
     L->campHPMax = (float)sc->camp;
     L->scrapPerDrop = 0.01f;
     L->clearBonus = 30 + 25 * level;
-    if (level == 18)
+    if (level == LV_NILE)
         for (int i = 0; i < L->nsurges; i++) L->surges[i].srcMask = 0xFF;
     else if (L->nsrc > 1)
         for (int i = 0; i < L->nsurges; i++) {
@@ -739,11 +905,16 @@ void level_generate(int level, int mode, LevelRun *L) {
         case 15: S->erosionMult = 2.5f; L->turretHPMult = 0.75f; break;
         case 16: L->hpMult = 1.4f; break;
         case 17: L->dropMult = 2.f; break;
-        case 18: L->dropMult = 1.5f; L->hpMult = 1.25f; break;
+        case 18: L->dropMult = 1.4f; break;
+        case 19: S->speedMult = 1.35f; break;
+        case 20: S->erosionMult = 3.f; break;
+        case 21: L->hpMult = 1.5f; break;
+        case 22: L->hpMult = 1.4f; S->speedMult = 1.2f; break;
+        case LV_NILE: L->dropMult = 1.5f; L->hpMult = 1.25f; break;
         default: break;
         }
     }
-    if (level == 18) {
+    if (level == LV_NILE) {
         float hp = L->surges[0].hp * L->hpMult;
         for (int y = 0; y < MH; y++)
             for (int x = 300; x < 470; x++) {
@@ -764,9 +935,59 @@ void level_generate(int level, int mode, LevelRun *L) {
     L->endT = last->t0 + last->dur;
 }
 
+static void end_fill(LevelRun *L, int i, float t0) {
+    Surge *s = &L->surges[i];
+    int k = L->eBase + i;
+    float drops = L->eD0 * powf(1.12f, (float)k), hp = L->eHP * powf(1.11f, (float)k);
+    if (drops > 90000.f) { hp *= drops / 90000.f; drops = 90000.f; }
+    s->t0 = t0;
+    s->dur = fminf(L->eDur + 0.4f * k, 36.f);
+    s->drops = (int)drops;
+    s->hp = hp;
+    s->type = (uint8_t)L->eType;
+    s->srcMask = (uint8_t)(L->nsrc > 1 && k % 3 != 2 ? 1 << (k % L->nsrc) : 0xFF);
+    L->spawnAcc[i] = 0;
+}
+
+void level_generate_endless(int level, LevelRun *L) {
+    level_generate(level, MODE_NORMAL, L);
+    const SchT *sc = &SCH[level];
+    L->endless = 1;
+    L->eD0 = sc->d0 * 0.5f;
+    L->eHP = sc->hp * 0.85f;
+    L->eDur = sc->dur;
+    L->eGap = sc->gap;
+    L->eType = LEVELS[level].theme == THEME_LAVA ? PT_LAVA : PT_WATER;
+    L->nsurges = 6;
+    float t = 4.f;
+    for (int i = 0; i < L->nsurges; i++) { end_fill(L, i, t); t += L->surges[i].dur + L->eGap; }
+    L->campHPMax = sc->camp * 1.5f * ST.campHP;
+    L->campHP = L->campHPMax;
+    L->clearBonus = 0;
+    L->endT = 1e30f;
+    L->totalDrops = L->totalHP = 0;
+    for (int k = 0; k < 10; k++) L->totalHP += (double)L->eD0 * powf(1.12f, (float)k) * L->eHP * powf(1.11f, (float)k);
+    S->meltHP = L->surges[0].hp * 0.8f;
+}
+
+static void end_advance(LevelRun *L) {
+    L->eDone++;
+    L->ePay += (10.f + 3.f * L->level) * (1.f + 0.3f * (L->eDone - 1)) * (1.f + ST.bounty);
+    double heal = 0.1 * L->campHPMax / fmax(0.05, 1.0 - ST.sandbag);
+    S->campDmg = S->campDmg > heal ? S->campDmg - heal : 0;
+    int n = L->nsurges;
+    memmove(L->surges, L->surges + 1, sizeof(Surge) * (size_t)(n - 1));
+    memmove(L->spawnAcc, L->spawnAcc + 1, sizeof(float) * (size_t)(n - 1));
+    L->eBase++;
+    Surge *pv = &L->surges[n - 2];
+    end_fill(L, n - 1, pv->t0 + pv->dur + L->eGap);
+    S->meltHP = L->surges[0].hp * L->hpMult * 0.8f;
+}
+
 void level_spawn_update(LevelRun *L, float dt) {
     if (!L->started || L->finished) return;
     L->t += dt;
+    if (L->endless && L->t > L->surges[0].t0 + L->surges[0].dur) end_advance(L);
     for (int i = 0; i < L->nsurges; i++) {
         Surge *s = &L->surges[i];
         float lt = L->t - s->t0;
