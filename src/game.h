@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #define GAME_NAME "FLOODLINE"
-#define GAME_VERSION "1.3.3"
+#define GAME_VERSION "1.3.4"
 #define REPO_RAW "https://raw.githubusercontent.com/binjin-maker/water/main/"
 #define EXE_ASSET "FloodlineTD.ex_"
 
@@ -33,7 +33,7 @@ enum { SO_NONE, SO_ROCK, SO_WALL, SO_BARR, SO_ICE, SO_TURRET };
 enum { THEME_MEADOW, THEME_SAND, THEME_CANYON, THEME_MARSH, THEME_LAVA, THEME_SNOW };
 enum { PT_WATER, PT_LAVA };
 enum { HT_FIRE, HT_LASER, HT_ELEC, HT_BLAST, HT_SEED, HT_CHILL };
-enum { TT_REPEATER, TT_SCORCHER, TT_ARC, TT_LANCE, TT_GUST, TT_HOWITZER, TT_SINGULARITY, TT_CRYO, TT_SEED, TT_COUNT };
+enum { TT_REPEATER, TT_SCORCHER, TT_ARC, TT_LANCE, TT_GUST, TT_HOWITZER, TT_SINGULARITY, TT_CRYO, TT_SEED, TT_BASE, TT_COUNT };
 enum { AB_METEOR, AB_ICEDAM, AB_SKYBOLT, AB_BACKWASH, AB_COUNT };
 enum { CUR_SCRAP, CUR_SEAL, CUR_STAR };
 enum { MODE_NORMAL, MODE_CHALLENGE, MODE_HORDE, MODE_COUNT };
@@ -312,6 +312,7 @@ typedef struct { float x, y, aim, tx, ty; } PvSpot;
 void level_generate_preview(LevelRun *L, int type, PvSpot *sp);
 void preview_begin(int type, PvSpot *sp);
 void preview_turret(int type, int build, int x, int y, float aim, float tx, float ty);
+int base_place(int k, int g);
 int node_build(int i);
 extern const uint32_t TIER_RGBA[6];
 double field_avail(void);

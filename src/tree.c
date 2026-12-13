@@ -17,6 +17,10 @@ enum {
 };
 enum { SH_STAT, SH_UNLOCK, SH_BUILD, SH_ROOT };
 
+#ifndef BASE_TCX
+#define BASE_TCX -110.f
+#define BASE_TCY 300.f
+#endif
 static const float TBASE[TT_COUNT][6] = {
     {40, 7.6f, 64, 100, 5.0f, 0},
     {150, 1, 34, 150, 26, 0},
@@ -27,17 +31,18 @@ static const float TBASE[TT_COUNT][6] = {
     {320, 1.f / 9.f, 100, 130, 4, 30},
     {780, 1.f, 62, 160, 20.f, 4.0f},
     {2400, 1.4f, 80, 110, 5.0f, 3.4f},
+    {26, 6.0f, 68, 100, 5.0f, 0},
 };
-static const int TCOUNT0[TT_COUNT] = {4, 2, 1, 1, 1, 1, 1, 1, 1};
-static const int TSEAL[TT_COUNT] = {0, 1, 2, 2, 1, 2, 3, 2, 2};
+static const int TCOUNT0[TT_COUNT] = {4, 2, 1, 1, 1, 1, 1, 1, 1, 1};
+static const int TSEAL[TT_COUNT] = {0, 1, 2, 2, 1, 2, 3, 2, 2, 1};
 static const int ASEAL[AB_COUNT] = {1, 1, 2, 2};
-static const float TF[TT_COUNT] = {1.0f, 1.25f, 1.5f, 1.5f, 1.3f, 1.8f, 2.4f, 1.6f, 1.6f};
+static const float TF[TT_COUNT] = {1.0f, 1.25f, 1.5f, 1.5f, 1.3f, 1.8f, 2.4f, 1.6f, 1.6f, 1.1f};
 static const float AF[AB_COUNT] = {1.2f, 1.3f, 1.6f, 1.9f};
-static const float TCX[TT_COUNT] = {140, 270, 420, 340, 270, 430, 580, 640, 640};
-static const float TCY[TT_COUNT] = {0, -165, -245, 20, 160, 235, 0, -300, 300};
+static const float TCX[TT_COUNT] = {140, 270, 420, 340, 270, 430, 580, 640, 640, BASE_TCX};
+static const float TCY[TT_COUNT] = {0, -165, -245, 20, 160, 235, 0, -300, 300, BASE_TCY};
 static const float ACX[AB_COUNT] = {20, 140, 270, 420};
 static const float ACY[AB_COUNT] = {250, 310, 360, 400};
-static const char *TKEY[TT_COUNT] = {"rep", "sco", "arc", "lan", "gus", "how", "sin", "cry", "see"};
+static const char *TKEY[TT_COUNT] = {"rep", "sco", "arc", "lan", "gus", "how", "sin", "cry", "see", "bas"};
 static const char *AKEY[AB_COUNT] = {"met", "ice", "sky", "bwa"};
 
 typedef struct { const char *n1, *d1; float v1; int m1; const char *n2, *d2; float v2; int m2; } Spec;
@@ -51,6 +56,7 @@ static const Spec TSPEC[TT_COUNT] = {
     {"STABLE VOID", "Void lasts 12% longer", 0.12f, 5, "GRAVITY WELL", "Pull radius +10%", 0.10f, 5},
     {"WIDE SPRAY", "Frost cone +2 degrees", 2.f, 5, "PERMAFROST", "Ice lasts 15% longer", 0.15f, 5},
     {"WIDE SPREAD", "Each seed spreads +0.5 wider", 0.5f, 5, "FERTILIZER", "Seeded water turns to grass 10% faster", 0.10f, 5},
+    {"HOLLOW POINTS", "Pellet splash radius +0.25", 0.25f, 5, "PENETRATOR", "Pellets burst again further on (+1)", 1, 3},
 };
 
 static int addn(const char *key, const char *name, const char *desc, int cur, int maxr, float c0, float cm,
@@ -105,7 +111,7 @@ void tree_build(void) {
 
     int prevUnl[TT_COUNT];
     int repRate = -1, repRng = -1, repHp = -1;
-    for (int t = 0; t < TT_COUNT; t++) {
+    for (int t = 0; t < TT_BASE; t++) {
         float cx = TCX[t], cy = TCY[t], f = TF[t];
         int parent = base;
         if (t == TT_SCORCHER) parent = repRate;
@@ -180,6 +186,26 @@ void tree_build(void) {
         }
         snprintf(k, sizeof k, "%s_mast", TKEY[t]);
         addn(k, "MASTERY", "+5% damage per rank. Never caps.", CUR_SCRAP, -1, 700 * f, 1.25f, dmg2, -1, cx + cosf(ang[0]) * R3, cy + sinf(ang[0]) * R3, SH_STAT, EF_TMASTERY, t, 0.05f);
+    }
+    {
+        int t = TT_BASE;
+        float cx = TCX[t], cy = TCY[t], f = TF[t], R1 = 42, R2 = 70, R3 = 98;
+        float ang[7];
+        for (int i = 0; i < 7; i++) ang[i] = -PI / 2 + i * (2 * PI / 7);
+#define BP(a, r) cx + cosf(ang[a]) * (r), cy + sinf(ang[a]) * (r)
+        int unl = addn("bas_unl", TT_NAME[t], TT_DESC[t], CUR_SEAL, 1, (float)TSEAL[t], 1, base, -1, cx, cy, SH_UNLOCK, EF_TUNLOCK, t, 1);
+        int dmg = addn("bas_dmg", "DAMAGE", "Damage +12% per rank", CUR_SCRAP, 8, 40 * f, 1.35f, unl, -1, BP(4, R1), SH_STAT, EF_TDMG, t, 0.12f);
+        int rate = addn("bas_rate", "FIRE RATE", "Fire rate +8% per rank", CUR_SCRAP, 6, 45 * f, 1.4f, unl, -1, BP(3, R1), SH_STAT, EF_TRATE, t, 0.08f);
+        int rng = addn("bas_rng", "RANGE", "Range +7% per rank", CUR_SCRAP, 5, 50 * f, 1.4f, unl, -1, BP(5, R1), SH_STAT, EF_TRANGE, t, 0.07f);
+        addn("bas_cnt", "WATCHTOWER", "+1 gun tower on the camp wall", CUR_SCRAP, 2, 400 * f, 2.2f, unl, -1, BP(2, R1), SH_STAT, EF_TCOUNT, t, 1);
+        addn("bas_s1", TSPEC[t].n1, TSPEC[t].d1, CUR_SCRAP, TSPEC[t].m1, 110 * f, 1.45f, unl, -1, BP(6, R1), SH_STAT, EF_TS1, t, TSPEC[t].v1);
+        addn("bas_s2", TSPEC[t].n2, TSPEC[t].d2, CUR_SCRAP, TSPEC[t].m2, 120 * f, 1.5f, unl, -1, BP(1, R1), SH_STAT, EF_TS2, t, TSPEC[t].v2);
+        int dmg2 = addn("bas_dmg2", "HEAVY", "Damage +20% per rank", CUR_SCRAP, 5, 260 * f, 1.4f, dmg, -1, BP(4, R2), SH_STAT, EF_TDMG, t, 0.20f);
+        int rate2 = addn("bas_rate2", "OVERCLOCK", "Fire rate +12% per rank", CUR_SCRAP, 4, 260 * f, 1.45f, rate, -1, BP(3, R2), SH_STAT, EF_TRATE, t, 0.12f);
+        addn("bas_rng2", "LONG REACH", "Range +10% per rank", CUR_SCRAP, 3, 280 * f, 1.5f, rng, -1, BP(5, R2), SH_STAT, EF_TRANGE, t, 0.10f);
+        addn("bas_rld", "QUICK RELOAD", "Reloads 15% faster per rank", CUR_SCRAP, 3, 200 * f, 1.5f, rate2, -1, BP(3, R3), SH_STAT, EF_TRELOAD, t, 0.15f);
+        addn("bas_mast", "MASTERY", "+5% damage per rank. Never caps.", CUR_SCRAP, -1, 700 * f, 1.25f, dmg2, -1, BP(4, R3), SH_STAT, EF_TMASTERY, t, 0.05f);
+#undef BP
     }
     int prevA = base;
     for (int a = 0; a < AB_COUNT; a++) {
@@ -325,8 +351,9 @@ void stats_compute(void) {
         case TT_SINGULARITY: s->s1 *= 1 + sp->v1 * s1n[t]; s->s2 *= 1 + sp->v2 * s2n[t]; break;
         case TT_CRYO: s->s1 += sp->v1 * s1n[t]; s->s2 *= 1 + sp->v2 * s2n[t]; break;
         case TT_SEED: s->s1 += sp->v1 * s1n[t]; s->s2 *= fmaxf(0.4f, 1 - sp->v2 * s2n[t]); break;
+        case TT_BASE: s->s1 += sp->v1 * s1n[t]; s->s2 += sp->v2 * s2n[t]; break;
         }
-        if (ST.deep) s->count += 1;
+        if (ST.deep && t != TT_BASE) s->count += 1;
     }
     ST.sandbag = fminf(ST.sandbag, 0.5f);
 }

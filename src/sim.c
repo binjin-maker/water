@@ -20,6 +20,7 @@ void rng_seed(uint32_t s) { rs = s ? s : 1; }
 #define K_BANK 4.8f
 #define K_SCOUR 0.54f
 #define K_SHEAR 1.2f
+#define LAVA_ERO 9.f
 #define K_FIELD 1.65f
 
 static const float ERODK[MAT_COUNT] = {1.0f, 1.0f, 2.2f, 1.35f, 0.0f, 1.5f, 0.35f, 0.3f};
@@ -389,7 +390,7 @@ static void ph_move(int tid, int nth, void *arg) {
                 if (bk == 1) {
                     if (T->nero < EROCAP) {
                         T->ero[T->nero].p = p1;
-                        T->ero[T->nero].a = sp * K_BANK * ERODK[S->mat[p1]] * em * (lava ? 0.55f : 1.f) * (S->reinf[p1] ? 0.18f : 1.f);
+                        T->ero[T->nero].a = sp * K_BANK * ERODK[S->mat[p1]] * em * (lava ? LAVA_ERO : 1.f) * (S->reinf[p1] ? 0.18f : 1.f);
                         T->nero++;
                     }
                 } else if (S->solid[p1] >= SO_WALL && T->nob < OBCAP) {
@@ -414,13 +415,13 @@ static void ph_move(int tid, int nth, void *arg) {
             int dir = r & 3, q = pn + (dir == 0 ? 1 : dir == 1 ? -1 : dir == 2 ? MW : -MW);
             if (q >= 0 && q < NPIX && S->land[q] && S->mat[q] != MAT_ROCK) {
                 T->ero[T->nero].p = q;
-                T->ero[T->nero].a = sqrtf(sp2) * dt * K_SHEAR * ERODK[S->mat[q]] * em * (lava ? 0.5f : 1.f) * (S->reinf[q] ? 0.18f : 1.f);
+                T->ero[T->nero].a = sqrtf(sp2) * dt * K_SHEAR * ERODK[S->mat[q]] * em * (lava ? LAVA_ERO : 1.f) * (S->reinf[q] ? 0.18f : 1.f);
                 T->nero++;
             }
         }
         if (S->land[pn] && sp2 > 36.f && T->nero < EROCAP) {
             T->ero[T->nero].p = pn;
-            T->ero[T->nero].a = sqrtf(sp2) * dt * K_SCOUR * ERODK[S->mat[pn]] * em * (lava ? 0.5f : 1.f) * (S->reinf[pn] ? 0.18f : 1.f);
+            T->ero[T->nero].a = sqrtf(sp2) * dt * K_SCOUR * ERODK[S->mat[pn]] * em * (lava ? LAVA_ERO : 1.f) * (S->reinf[pn] ? 0.18f : 1.f);
             T->nero++;
         }
         X[i] = nx; Y[i] = ny; VX[i] = vx; VY[i] = vy;
@@ -429,7 +430,7 @@ static void ph_move(int tid, int nth, void *arg) {
             if (dx * dx + dy * dy < ccr[k]) {
                 S->alive[i] = 0;
                 T->absorbed += 1;
-                T->campDmg += lava ? 2.0 : 1.0;
+                T->campDmg += lava ? 4.0 : 1.0;
                 r ^= r << 13; r ^= r >> 17; r ^= r << 5;
                 if (T->nab < 8 && (T->nab < 2 || (r & 7) == 0)) {
                     T->ab[T->nab][0] = nx; T->ab[T->nab][1] = ny; T->ab[T->nab][2] = vx; T->ab[T->nab][3] = vy;
@@ -478,7 +479,7 @@ static void spatial_sort(void) {
 }
 
 static void field_erosion(float dt) {
-    const float em = S->erosionMult * (S->theme == THEME_LAVA ? 0.5f : 1.f);
+    const float em = S->erosionMult * (S->theme == THEME_LAVA ? LAVA_ERO * 0.6f : 1.f);
     for (int c = 0; c < NCELL; c++) {
         const Cell *g = &S->g[c];
         if (g->n < 0.08f) continue;

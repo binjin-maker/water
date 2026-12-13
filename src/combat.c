@@ -3,7 +3,7 @@
 Game G;
 Stats ST;
 
-const char *TT_NAME[TT_COUNT] = {"REPEATER", "SCORCHER", "ARC COIL", "LANCE", "GUST", "HOWITZER", "SINGULARITY", "CRYOGEN", "SEEDER"};
+const char *TT_NAME[TT_COUNT] = {"REPEATER", "SCORCHER", "ARC COIL", "LANCE", "GUST", "HOWITZER", "SINGULARITY", "CRYOGEN", "SEEDER", "BASE TURRET"};
 const char *TT_BUILD[TT_COUNT][3] = {
     {"STANDARD", "MINIGUN", "SCATTERGUN"},
     {"STANDARD", "INFERNO", "NAPALM"},
@@ -14,6 +14,7 @@ const char *TT_BUILD[TT_COUNT][3] = {
     {"STANDARD", "EVENT HORIZON", "QUASAR"},
     {"STANDARD", "GLACIER", "SLEET"},
     {"STANDARD", "OVERGROWTH", "SPORES"},
+    {"WATCHTOWER", "", ""},
 };
 const char *TT_BUILD_DESC[TT_COUNT][3] = {
     {"Balanced rapid fire.", "Fire rate x2.2, damage x0.65.", "6-pellet spread, short range."},
@@ -25,6 +26,7 @@ const char *TT_BUILD_DESC[TT_COUNT][3] = {
     {"Pulls and swallows the flood.", "Pull radius x1.5, lasts x1.5 longer.", "Collapses in a blast. Faster cycle."},
     {"Sprays a cone of frost.", "Wide cone. Ice lasts 60% longer.", "Long narrow jet. Range x1.6."},
     {"Shotgun blast of 7 seeds.", "5 big seeds that grow 40% faster.", "12 small seeds per blast."},
+    {"A small gun on a watchtower.", "", ""},
 };
 const char *TT_DESC[TT_COUNT] = {
     "Cheap, fast pellets. Each hit splashes a few drops.",
@@ -36,8 +38,9 @@ const char *TT_DESC[TT_COUNT] = {
     "Opens a void at an aimed spot that swallows water.",
     "Frost cone. Freezes water into ice that melts.",
     "Seed shotgun: slows water, grows grass. Not lava.",
+    "A watchtower gun on your camp wall. Fires like a small Repeater.",
 };
-const int TT_AIMED[TT_COUNT] = {0, 0, 0, 1, 1, 0, 2, 0, 0};
+const int TT_AIMED[TT_COUNT] = {0, 0, 0, 1, 1, 0, 2, 0, 0, 0};
 const char *AB_NAME[AB_COUNT] = {"METEOR", "ICE DAM", "SKYBOLT", "BACKWASH"};
 const char *AB_DESC[AB_COUNT] = {
     "Drop a meteor that vaporises a patch of flood.",
@@ -238,7 +241,7 @@ void obj_impact(int so, int id, int pix, float sp, int lava) {
         if (id < 0 || id >= MAXTUR) return;
         Turret *t = &G.tur[id];
         if (!t->alive || t->fall > 0) return;
-        t->hp -= sp * 0.0014f * (lava ? 3.f : 1.f);
+        t->hp -= sp * 0.0014f * (lava ? 6.f : 1.f);
         t->hitT = 0.15f;
         S->dur[pix] -= sp * 0.4f * erod_of(S->mat[pix]) * S->erosionMult * (S->reinf[pix] ? 0.18f : 1.f);
         if (S->dur[pix] <= 0 && S->land[pix]) terrain_collapse(pix);
@@ -246,7 +249,7 @@ void obj_impact(int so, int id, int pix, float sp, int lava) {
         if (id < 0 || id >= MAXWALLS) return;
         Wall *w = &G.walls[id];
         if (!w->alive) return;
-        w->hp -= sp * 0.00022f * (lava ? 2.f : 1.f) * (so == SO_ICE ? (lava ? 3.f : 1.f) : 2.f) * (w->dam ? 0.35f : 1.f);
+        w->hp -= sp * 0.00022f * (lava ? 4.f : 1.f) * (so == SO_ICE ? (lava ? 3.f : 1.f) : 2.f) * (w->dam ? 0.35f : 1.f);
         w->hitT = 0.1f;
         uint32_t dc = so == SO_BARR ? RGBA(150, 104, 60, 255) : so == SO_ICE ? RGBA(214, 242, 255, 255) : RGBA(150, 150, 158, 255);
         if ((xr() & 255) == 0 && G.nfx < MAXFX - 100) {
@@ -735,8 +738,8 @@ static void tstats(int type, int build, Turret *t) {
         float l = (float)t->flv;
         t->dmg *= 1.f + 0.25f * l; t->rate *= 1.f + 0.12f * l; t->range *= 1.f + 0.05f * l; t->hpMax *= 1.f + 0.25f * l;
     }
-    static const float FIRE_T[TT_COUNT] = {10.f, 0, 0, 8.f, 0, 12.f, 0, 0, 0};
-    static const float RELOAD_T[TT_COUNT] = {2.0f, 0, 0, 2.8f, 0, 3.4f, 0, 0, 0};
+    static const float FIRE_T[TT_COUNT] = {10.f, 0, 0, 8.f, 0, 12.f, 0, 0, 0, 10.f};
+    static const float RELOAD_T[TT_COUNT] = {2.0f, 0, 0, 2.8f, 0, 3.4f, 0, 0, 0, 2.0f};
     t->magMax = 0;
     if (FIRE_T[type] > 0) {
         t->magMax = fmaxf(2.f, roundf(t->rate * FIRE_T[type] * (t->magJ > 0 ? t->magJ : 1.f)));
@@ -769,7 +772,7 @@ void turret_set_flv(int i, int flv) {
 }
 
 static const float FIELD_FC[5] = {0.006f, 0.012f, 0.022f, 0.036f, 0.055f};
-static const float FIELD_TF[TT_COUNT] = {1.0f, 1.2f, 1.4f, 1.4f, 1.1f, 1.6f, 2.0f, 1.5f, 1.5f};
+static const float FIELD_TF[TT_COUNT] = {1.0f, 1.2f, 1.4f, 1.4f, 1.1f, 1.6f, 2.0f, 1.5f, 1.5f, 1.0f};
 double field_avail(void) { return S->dealt - G.fieldSpent; }
 double field_cost(const Turret *t) {
     if (t->flv >= 5) return 1e30;
@@ -805,8 +808,12 @@ int turret_can_place(int type, int cx, int cy) {
     if (S->nbR > 0)
         for (int k = 0; k < S->nsx; k++)
             if (sq(cx - S->sx[k]) + sq(cy - S->sy[k]) < sq(S->nbR)) return 0;
-    for (int i = 0; i < MAXTUR; i++)
-        if (G.tur[i].alive && G.tur[i].fall <= 0 && sq(cx - G.tur[i].x) + sq(cy - G.tur[i].y) < 13.f * 13.f) return 0;
+    for (int i = 0; i < MAXTUR; i++) {
+        Turret *o = &G.tur[i];
+        if (!o->alive || o->fall > 0) continue;
+        if (sq(cx - o->x) + sq(cy - o->y) < 13.f * 13.f) return 0;
+        if (o->type == TT_BASE && sq(cx - o->x) + sq(cy - o->y - 5.f) < 16.f * 16.f) return 0;
+    }
     for (int y = fy; y < fy + TFOOT; y++)
         for (int x = fx; x < fx + TFOOT; x++) {
             int p = y * MW + x;
@@ -889,7 +896,8 @@ void turret_remove(int i, int refund) {
 static void fire_pellet(Turret *t, int ti, float a) {
     if (G.npel >= MAXPEL) return;
     Pellet *p = &G.pel[G.npel++];
-    p->x = t->x + cosf(a) * 9; p->y = t->y + sinf(a) * 9;
+    float mo = t->type == TT_BASE ? 5.f : 9.f;
+    p->x = t->x + cosf(a) * mo; p->y = t->y + sinf(a) * mo;
     p->vx = cosf(a) * 320; p->vy = sinf(a) * 320;
     p->life = t->range / 320.f * 1.2f;
     float d = sqrtf(sq(t->tx - t->x) + sq(t->ty - t->y)) - 6.f;
@@ -1310,7 +1318,7 @@ static void oversplash_event(float wx, float wy, float dx, float dy, float str, 
     }
     for (int k = 0; k < 4; k++) fx_add(wx + frands() * 2.f, wy + frands() * 2.f, frands() * 10.f + dx * 8.f, frands() * 10.f + dy * 8.f, 0.3f, c0, 2);
     ring_add(lx, ly, 3.f + 3.f * str, 0.35f, 1);
-    float R = 3.f + 3.f * str, mul = (0.5f + str) * (lava ? 2.f : 1.f);
+    float R = 3.f + 3.f * str, mul = (0.5f + str) * (lava ? 3.f : 1.f);
     for (int k = 0; k < 4 + (int)(6 * str) && G.nfx < MAXFX - 120; k++) {
         float a = frand() * 2 * PI, d = sqrtf(frand()) * (R + 2.f);
         int qx = (int)(lx + cosf(a) * d), qy = (int)(ly + sinf(a) * d);
@@ -1699,8 +1707,9 @@ void combat_update(float dt) {
         if (t->flashT > 0) t->flashT -= dt;
         if (t->flv >= 5 && frand() < dt * 2.5f) fx_add(t->x + frands() * 7, t->y + frands() * 5, frands() * 3, -8 - frand() * 6, 0.7f + frand() * 0.4f, TIER_RGBA[5], 1);
         if (ST.regen > 0 && t->hp < t->hpMax) t->hp = fminf(t->hpMax, t->hp + t->hpMax * 0.01f * ST.regen * dt);
+        if (t->type == TT_BASE) { t->hp = t->hpMax; t->hitT = 0; t->footCheck = 0; }
         if (t->hp <= 0) { turret_start_fall(ti, 1); continue; }
-        if (t->footCheck || ((ti + (int)(G.L.t * 4)) % 8 == 0)) { t->footCheck = 0; foot_check(ti); if (t->fall > 0) continue; }
+        if (t->type != TT_BASE && (t->footCheck || ((ti + (int)(G.L.t * 4)) % 8 == 0))) { t->footCheck = 0; foot_check(ti); if (t->fall > 0) continue; }
         if (!G.L.started) { t->firing = 0; continue; }
         if (t->magMax > 0) {
             if (t->rld > 0) {
@@ -1713,7 +1722,7 @@ void combat_update(float dt) {
         if (t->cd > 0) t->cd -= dt;
         t->firing = 0;
         switch (t->type) {
-        case TT_REPEATER: t_repeater(t, ti, dt); break;
+        case TT_REPEATER: case TT_BASE: t_repeater(t, ti, dt); break;
         case TT_SCORCHER: t_scorcher(t, ti, dt); break;
         case TT_ARC: t_arc(t, ti, dt); break;
         case TT_LANCE: t_lance(t, ti, dt); break;
@@ -1775,6 +1784,59 @@ void combat_update(float dt) {
     if (G.campHitT > 0) G.campHitT -= dt;
 }
 
+static const float BASE_ANG[3] = {-PI / 2, 0.26f, PI - 0.26f};
+
+static float base_aim(const Camp *c, float x, float y) {
+    int best = 1 << 30;
+    float ax = 0, ay = 0, stop = sq(c->r + 26.f);
+    for (int s = 0; s < S->nsx; s++) {
+        int px = clampi((int)S->sx[s], 0, MW - 1), py = clampi((int)S->sy[s], 0, MH - 1), n = 0;
+        while (n < 4000 && sq(px - c->x) + sq(py - c->y) > stop) {
+            int nx = px, ny = py;
+            float bd = S->dist[py * MW + px];
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++) {
+                    int qx = px + dx, qy = py + dy;
+                    if ((!dx && !dy) || qx < 0 || qy < 0 || qx >= MW || qy >= MH) continue;
+                    float d = S->dist[qy * MW + qx];
+                    if (d < bd) { bd = d; nx = qx; ny = qy; }
+                }
+            if (nx == px && ny == py) break;
+            px = nx; py = ny; n++;
+        }
+        if (sq(px - c->x) + sq(py - c->y) <= stop + 1.f && n < best) { best = n; ax = (float)px; ay = (float)py; }
+    }
+    if (best == 1 << 30) return atan2f(y - c->y, x - c->x);
+    return atan2f(ay - y, ax - x);
+}
+
+int base_place(int k, int g) {
+    if (k < 0 || k >= G.L.ncamps || g < 0 || g > 2) return -1;
+    int id = -1;
+    for (int i = 0; i < MAXTUR; i++)
+        if (!G.tur[i].alive) { id = i; break; }
+    if (id < 0) return -1;
+    const Camp *c = &G.L.camps[k];
+    float d = c->r + 2.f;
+    int bx = (int)floorf(c->x + cosf(BASE_ANG[g]) * d), by = (int)floorf(c->y + sinf(BASE_ANG[g]) * d);
+    Turret *t = &G.tur[id];
+    memset(t, 0, sizeof *t);
+    t->alive = 1; t->type = TT_BASE;
+    t->x = bx + 0.5f; t->y = by - 9.5f;
+    t->fx = bx - TFOOT / 2; t->fy = by - TFOOT / 2;
+    t->magJ = 0.72f + 0.56f * frand();
+    t->tgtT = 9.f;
+    t->iceW = -1;
+    tstats(TT_BASE, 0, t);
+    t->hp = t->hpMax;
+    t->mag = t->magMax;
+    t->ang = t->aim = base_aim(c, t->x, t->y);
+    t->aimMode = aim_default(TT_BASE);
+    t->mpx = t->x + cosf(t->aim) * 40.f; t->mpy = t->y + sinf(t->aim) * 40.f;
+    if (id >= G.ntur) G.ntur = id + 1;
+    return id;
+}
+
 void preview_begin(int type, PvSpot *sp) {
     S->dealt = 0;
     memset(S->mud, 0, sizeof S->mud);
@@ -1794,6 +1856,11 @@ void preview_turret(int type, int build, int x, int y, float aim, float tx, floa
     for (int i = 0; i < MAXTUR; i++)
         if (G.tur[i].alive) turret_remove(i, 0);
     G.npel = G.nsh = G.nln = G.nrg = G.nst = G.nfz = 0;
+    if (type == TT_BASE) {
+        int id = base_place(0, 0);
+        if (id >= 0) { G.tur[id].aimMode = AIM_FRONT; G.tur[id].ang = G.tur[id].aim; }
+        return;
+    }
     int id = turret_place(type, build, x, y, aim);
     if (id < 0) return;
     Turret *t = &G.tur[id];
@@ -1869,6 +1936,9 @@ void game_start_level(int level, int mode) {
         }
     }
     if (nd > 0) sim_refield();
+    if (ST.t[TT_BASE].unlocked)
+        for (int k = 0; k < G.L.ncamps; k++)
+            for (int g = 0; g < ST.t[TT_BASE].count && g < 3; g++) base_place(k, g);
     sim_build_lists();
 }
 

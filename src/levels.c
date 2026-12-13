@@ -1042,7 +1042,7 @@ void level_generate_preview(LevelRun *L, int type, PvSpot *sp) {
     L->hpMult = 1; L->dropMult = 1; L->turretHPMult = 1;
     gseed = 4321 + type * 17;
     rng_seed(9191u + (uint32_t)type * 7u);
-    static const int TH[TT_COUNT] = {THEME_MEADOW, THEME_MEADOW, THEME_MARSH, THEME_LAVA, THEME_SAND, THEME_CANYON, THEME_MARSH, THEME_SNOW, THEME_MEADOW};
+    static const int TH[TT_COUNT] = {THEME_MEADOW, THEME_MEADOW, THEME_MARSH, THEME_LAVA, THEME_SAND, THEME_CANYON, THEME_MARSH, THEME_SNOW, THEME_MEADOW, THEME_MEADOW};
     static const int BASE[6] = {MAT_GRASS, MAT_SAND, MAT_DIRT, MAT_GRASS, MAT_BASALT, MAT_SNOW};
     int th = TH[type];
     S->theme = th;
@@ -1055,7 +1055,7 @@ void level_generate_preview(LevelRun *L, int type, PvSpot *sp) {
         for (int y = 0; y < PVH; y++)
             for (int x = 0; x < PVW; x++)
                 if (fbm(x * 0.09f, y * 0.09f, gseed + 5) > 0.6f) S->mat[y * MW + x] = th == THEME_MARSH ? MAT_DIRT : MAT_GRASS;
-    float cx = PVW - 7, cy = 31;
+    float cx = PVW - 7, cy = 31, cr = 6;
     sp->x = 50; sp->y = 12; sp->aim = atan2f(31 - 12.f, 30 - 50.f); sp->tx = 54; sp->ty = 31;
     switch (type) {
     case TT_SCORCHER: {
@@ -1124,6 +1124,14 @@ void level_generate_preview(LevelRun *L, int type, PvSpot *sp) {
         sp->x = 76; sp->y = 12; sp->aim = PI / 2;
         break;
     }
+    case TT_BASE: {
+        PP p[] = {{-14, 30, 11}, {40, 31, 12}, {76, 30, 12}, {116, 30, 12}};
+        g_path(p, 4, 1.f);
+        add_src(L, 3, 30, 6, 1, 0);
+        cx = PVW - 18; cy = 30; cr = 12;
+        sp->x = cx; sp->y = cy; sp->aim = PI;
+        break;
+    }
     case TT_SEED: {
         PP p[] = {{-14, 31, 18}, {30, 32, 18}, {64, 30, 18}, {116, 31, 17}};
         g_path(p, 4, 1.2f);
@@ -1138,7 +1146,7 @@ void level_generate_preview(LevelRun *L, int type, PvSpot *sp) {
         break;
     }
     }
-    add_camp(L, cx, cy, 6);
+    add_camp(L, cx, cy, cr);
     for (int y = 0; y < MH; y++)
         for (int x = 0; x < MW; x++)
             if (x >= PVW || y >= PVH) { int q = y * MW + x; S->mat[q] = MAT_ROCK; S->land[q] = 1; }
