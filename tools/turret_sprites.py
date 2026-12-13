@@ -319,22 +319,16 @@ def mk_lance(build, fr):
     legs(c)
     zz = RD if build != 2 else PK
     if build == 1:
-        coffin(c, NV, NH, ND, 2, 12, 4)
-        rect(c, 3, C - 2, 10, C + 2, GL)
+        coffin(c, NV, NH, ND, 2, 15, 4)
+        rect(c, 3, C - 2, 11, C + 2, GL)
         ys = [C - 1, C + 1]
-        for i, x in enumerate(range(3, 11)):
+        for i, x in enumerate(range(3, 12)):
             P(c, x, ys[(i + fr) % 2], zz)
             if i % 2:
                 P(c, x, C, zz)
-        for x in range(11, 18):
-            h = int((17 - x) * 0.75) + 1
-            rect(c, x, C - h, x, C + h, WB2)
-            P(c, x, C - h, EW)
-            P(c, x, C + h, WB)
-        line(c, 12, C - 3, 16, C, EW)
-        P(c, 13 + fr % 3, C, EW)
         for y in (C - 3, C, C + 3):
-            P(c, 18 if y == C else 17, y, RH)
+            rect(c, 13, y - 1, 14, y + 1, RD)
+            P(c, 13, y - 1, RW)
     elif build == 2:
         coffin(c, NV, NH, ND, 2, 11, 4)
         rect(c, 3, C - 2, 9, C + 2, GL)
