@@ -1149,7 +1149,7 @@ void level_generate_preview(LevelRun *L, int type, PvSpot *sp) {
     g_decorate(S->theme, 2200);
     Surge *s = &L->surges[0];
     s->dur = 1e5f; s->t0 = -s->dur * 0.5f; s->drops = (int)(55.f * 2.f * s->dur / PI); s->hp = type == TT_LANCE ? 150.f : 60.f;
-    s->type = type == TT_LANCE ? PT_LAVA : PT_WATER; s->srcMask = 0;
+    s->type = type == TT_LANCE ? PT_LAVA : PT_WATER; s->srcMask = 0xFF;
     L->nsurges = 1;
     L->campHPMax = L->campHP = 1e9f;
     L->endT = s->t0 + s->dur;
