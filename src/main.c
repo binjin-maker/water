@@ -3285,6 +3285,34 @@ static void shot(const char *name) {
     UnloadImage(im);
 }
 
+static const char *CUR_SPR[16] = {
+    "X..........", "XX.........", "XHX........", "XHWX.......", "XHWWX......", "XHWWWX.....", "XHWWWWX....", "XHWWWWWX...",
+    "XHWWWWWWX..", "XHWWWWWWWX.", "XHWWWXXXXXX", "XHWXWWX....", "XHX.XWWX...", "XX..XWWX...", "X....XWWX..", ".....XXXX..",
+};
+static float curClickT;
+
+static void draw_cursor(float dt) {
+    if (mx < 0 || my < 0 || mx >= SW || my >= SH) return;
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) curClickT = 0.28f;
+    if (curClickT > 0) {
+        float k = curClickT / 0.28f;
+        DrawCircleLines(mx, my, 3.f + (1.f - k) * 9.f, (Color){255, 220, 90, (unsigned char)(220 * k)});
+        curClickT -= dt;
+    }
+    float pulse = 0.5f + 0.5f * sinf(T * 5.f);
+    DrawCircleLines(mx, my, 4.5f + pulse, (Color){255, 230, 120, (unsigned char)(70 + 50 * pulse)});
+    for (int y = 0; y < 16; y++)
+        for (int x = 0; CUR_SPR[y][x]; x++)
+            if (CUR_SPR[y][x] != '.') R(mx + x + 1, my + y + 1, 1, 1, (Color){0, 0, 0, 110});
+    for (int y = 0; y < 16; y++)
+        for (int x = 0; CUR_SPR[y][x]; x++) {
+            char ch = CUR_SPR[y][x];
+            if (ch == '.') continue;
+            Color c = ch == 'X' ? (Color){12, 14, 24, 255} : ch == 'H' ? (Color){255, 250, 225, 255} : (Color){255, 206, 64, 255};
+            R(mx + x, my + y, 1, 1, c);
+        }
+}
+
 static void frame_draw(float dt) {
     uiUsed = 0;
     escUsed = 0;
@@ -3309,6 +3337,7 @@ static void frame_draw(float dt) {
         snprintf(b, sizeof b, "%d FPS  %d thr", GetFPS(), par_threads());
         TS(b, SW - 90, MAPY + 2, UI_GOOD);
     }
+    draw_cursor(dt);
     EndTextureMode();
 }
 
@@ -3798,6 +3827,7 @@ int main(int argc, char **argv) {
     SetTraceLogLevel(LOG_WARNING);
     InitWindow(1280, 720, GAME_NAME " v" GAME_VERSION);
     SetWindowMinSize(640, 360);
+    HideCursor();
     SetExitKey(KEY_NULL);
     {
         Image ic = GenImageColor(32, 32, BLANK);
