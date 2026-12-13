@@ -27,7 +27,7 @@ enum { M_MENU, M_PAIR, M_SINGLE = M_PAIR + 8, M_WIN = M_SINGLE, M_LOSE, M_COUNT 
 enum { NPAIR = 4, NSONG = 4 };
 static const unsigned char *const MDATA[M_COUNT] = {mu_menu, mu_r1c, mu_r1f, mu_r3c, mu_r3f, mu_r4c, mu_r4f, mu_clc, mu_clf, mu_win, mu_lose};
 static const unsigned char *const MEND[M_COUNT] = {mu_menu_end, mu_r1c_end, mu_r1f_end, mu_r3c_end, mu_r3f_end, mu_r4c_end, mu_r4f_end, mu_clc_end, mu_clf_end, mu_win_end, mu_lose_end};
-static const int LEVEL_SONG[24] = {0, 1, 2, 3, 1, 3, 0, 2, 1, 2, 0, 3, 2, 3, 1, 0, 3, 2, 1, 2, 0, 3, 1, 3};
+static const int LEVEL_SONG[28] = {0, 1, 2, 3, 1, 3, 0, 2, 1, 2, 0, 3, 2, 3, 1, 0, 3, 2, 1, 2, 0, 3, 1, 3, 2, 3, 1, 0};
 
 static Music mus[M_COUNT];
 static int ok[M_COUNT], live[M_COUNT], musOK;
@@ -80,7 +80,7 @@ static int song_of(int i) {
 void music_level(int level) {
     if (!musOK) return;
     for (int i = M_PAIR; i < M_WIN; i++) { stop(i); vol[i] = 0; }
-    song = LEVEL_SONG[level % 24] % NSONG;
+    song = LEVEL_SONG[level % 28] % NSONG;
     for (int k = 0; k < song_count(song); k++) {
         int i = song_first(song) + k;
         if (!ok[i]) continue;

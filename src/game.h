@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #define GAME_NAME "FLOODLINE"
-#define GAME_VERSION "1.2.7"
+#define GAME_VERSION "1.2.8"
 #define REPO_RAW "https://raw.githubusercontent.com/binjin-maker/water/main/"
 #define EXE_ASSET "FloodlineTD.ex_"
 
@@ -41,6 +41,8 @@ enum { MODE_NORMAL, MODE_CHALLENGE, MODE_HORDE, MODE_COUNT };
 #define LV_NILE (NLEVELS - 1)
 #define MODE_ENDLESS 9
 #define NEND 8
+#define NMAPS (NLEVELS + 4)
+#define PREP_MAX 90.f
 
 typedef struct { float n, mx, my, ax, ay, sp, pad0, pad1; } Cell;
 typedef struct {
@@ -72,6 +74,8 @@ typedef struct {
     int nspl;
     float fire[32][2];
     int nfire;
+    int redraw;
+    float nbR;
 } Sim;
 extern Sim *S;
 
@@ -84,8 +88,9 @@ typedef struct {
     int theme;
     const char *chName, *chDesc;
 } LevelInfo;
-extern const LevelInfo LEVELS[NLEVELS];
-extern const int END_LV[NEND];
+extern const LevelInfo LEVELS[NMAPS];
+extern const int END_LV[NEND], END_UNL[NEND];
+typedef struct { float x0, y0, x1, y1; int brk; } DamDef;
 
 typedef struct {
     int level, mode;
@@ -101,17 +106,20 @@ typedef struct {
     double totalDrops, totalHP;
     float t, endT, recede;
     int started, finished, won, perfect;
-    int endless, eBase, eDone, eType;
+    int endless, eBase, eDone, eType, eTier;
+    float prep;
     float eD0, eHP, eDur, eGap, ePay;
 } LevelRun;
 
 #define MAXWALLS 128
-#define WALLPIX 200
+#define WALLPIX 400
 typedef struct {
     int alive, type, user, stage;
     float hp, hpMax, life, lifeMax, hitT;
     int x0, y0, x1, y1, n, frz, own;
     float frzHp;
+    int dam, style, brk;
+    float decayAt, decay;
     int pix[WALLPIX];
 } Wall;
 
@@ -213,7 +221,7 @@ typedef struct {
     Strike st[MAXSTRIKE]; int nst;
     double runKilled, runAbsorbed, fieldSpent;
     float shake, flash, campHitT;
-    int osEvents;
+    int osEvents, damBroke;
     float osX, osY;
     float sfxCd[32];
     int sfxReq[32];
@@ -244,6 +252,10 @@ float ability_cd_max(int ab);
 int find_dense_pub(float x, float y, float rmin, float rmax, float *tx, float *ty);
 float erod_of(int mat);
 void sim_compute_fields(void);
+void sim_refield(void);
+int level_dams(int level, const DamDef **out, int *style);
+float end_t0(const LevelRun *L, int k);
+int wall_place_r(int x0, int y0, int x1, int y1, int type, int user, float hp, float life, float rad);
 
 void obj_impact(int so, int id, int pix, float sp, int ptype);
 void on_collapse(int p);
@@ -260,8 +272,13 @@ int node_available(int i);
 int node_buy(int i);
 const char *node_desc(int i, char *buf, int n);
 
+typedef struct { int used, cleared, badges, furthest, seals, stars, endBest, nodes; double scrap, secs; } SlotInfo;
+extern int g_slot;
 void save_read(void);
 void save_write(void);
+void save_switch(int slot);
+void save_wipe(int slot);
+int save_peek(int slot, SlotInfo *o);
 extern double g_playSecs;
 void playtime_load(void);
 void playtime_save(void);

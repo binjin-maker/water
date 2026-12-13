@@ -28,7 +28,11 @@ Rename `FloodlineTD.ex_` to `FloodlineTD.exe` after downloading, then run it. It
 - **Wood walls:** unlocked with CARPENTRY in the skill tree. They block and steer water, but they're weak and the flood breaks them.
 - **217 upgrades** in a skill tree, paid in three currencies: Scrap (every drop destroyed), Seals (first clears and endless milestones) and Stars (perfect clears, endless milestones and lifetime milestones). Mastery nodes never cap.
 - **24 levels**, each with a Challenge and a Horde mode (Horde is 2.5x the drops at full strength): Meadow Creek, Twin Forks, Hex Isles, Canyon Run, Sandbar Delta, Old Dam, The Mire, Magma Vent (lava), Spiral Basin, Glacier Melt (two camps, the ice melts into more water), Archipelago, The Deluge, Switchbacks, Oxbow Bend, Dune Sea, Frozen Falls, Caldera (lava), The Floodgate, Confluence (two rivers merge into one huge one), The Canals (a grid of stone canals with cracks in them), Mudflats (braided channels in soft mud), Permafrost (three glaciers and a melting ice sheet), Obsidian Flats (two lava vents) and the final boss, The Nile: five geysers filling a huge reservoir behind a dirt dam, with your camp on the other side.
-- **Endless mode:** 8 maps where the surges never stop. Each surge is bigger and tougher than the last, every surge you survive pays scrap (more each time), and the camp patches up a little in between. Survive 10 and 20 surges on a map for a seal each, 30 for a star. End the run from the menu any time to cash out. Each map unlocks when you clear its level on Normal.
+- **Late levels are mostly water.** From Switchbacks on, the geysers sit in open water with a no-build ring around them (it shows in red while you place a turret), channels are wider and the land breaks up into islands, so you can't just wall off the geyser.
+- **Prepare phase:** you get up to 1:30 to build before the flood starts on its own. Abilities only start charging once the flood does.
+- **Endless mode** (page 3 of PLAY): 8 maps where the surges never stop. Each surge is bigger and tougher than the last, every surge you survive pays scrap (more each time), and the camp patches up a little in between. Survive 10 and 20 surges on a map for a seal each, 30 for a star. End the run from the menu any time to cash out. Each map unlocks when you clear its level on Normal.
+- **Endless maps with dams:** The Locks, The Fingers, Sandbag Delta and Ice Dams are built for endless. Stone dams, sandbag dikes and ice walls hold the flood to a long route, then crack and give way one by one as the run goes on, and each break opens a shorter path to your camp. Hover a dam to see how much it has left and which surge it should fail around. Ice dams dump their meltwater when they go.
+- **3 save slots:** SAVES on the title screen. Each save keeps its own levels, upgrades, currencies, records and play time. Load one, start a new game in an empty slot, or wipe a slot to start over. Settings are shared.
 
 ## Controls
 
@@ -53,7 +57,7 @@ Rename `FloodlineTD.ex_` to `FloodlineTD.exe` after downloading, then run it. It
 
 `./build.sh win` cross-compiles the Windows exe with zig (`pip install ziglang`), `./build.sh linux` builds a Linux binary. Pure C + raylib 5.5.
 
-Saves live in `%APPDATA%\Floodline\save.txt`. Settings has a WIPE SAVE DATA button.
+Saves live in `%APPDATA%\Floodline\` (`save1.txt` to `save3.txt`, plus `settings.txt`). An old `save.txt` becomes save 1 automatically.
 
 ## Music
 

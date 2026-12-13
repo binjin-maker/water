@@ -246,7 +246,7 @@ void obj_impact(int so, int id, int pix, float sp, int lava) {
         if (id < 0 || id >= MAXWALLS) return;
         Wall *w = &G.walls[id];
         if (!w->alive) return;
-        w->hp -= sp * 0.00022f * (lava ? 2.f : 1.f) * (so == SO_ICE ? (lava ? 3.f : 1.f) : 2.f);
+        w->hp -= sp * 0.00022f * (lava ? 2.f : 1.f) * (so == SO_ICE ? (lava ? 3.f : 1.f) : 2.f) * (w->dam ? 0.35f : 1.f);
         w->hitT = 0.1f;
         uint32_t dc = so == SO_BARR ? RGBA(150, 104, 60, 255) : so == SO_ICE ? RGBA(214, 242, 255, 255) : RGBA(150, 150, 158, 255);
         if ((xr() & 255) == 0 && G.nfx < MAXFX - 100) {
@@ -316,7 +316,8 @@ int reinforce_bank(int x0, int y0, int x1, int y1) {
     return cnt;
 }
 
-int wall_place(int x0, int y0, int x1, int y1, int type, int user, float hp, float life) {
+int wall_place(int x0, int y0, int x1, int y1, int type, int user, float hp, float life) { return wall_place_r(x0, y0, x1, y1, type, user, hp, life, 1.6f); }
+int wall_place_r(int x0, int y0, int x1, int y1, int type, int user, float hp, float life, float rad) {
     int id = -1;
     for (int i = 0; i < MAXWALLS; i++)
         if (!G.walls[i].alive) { id = i; break; }
@@ -324,14 +325,15 @@ int wall_place(int x0, int y0, int x1, int y1, int type, int user, float hp, flo
     Wall *w = &G.walls[id];
     memset(w, 0, sizeof *w);
     float dx = (float)(x1 - x0), dy = (float)(y1 - y0), L2 = dx * dx + dy * dy;
-    int bx0 = clampi((x0 < x1 ? x0 : x1) - 2, 0, MW - 1), bx1 = clampi((x0 > x1 ? x0 : x1) + 2, 0, MW - 1);
-    int by0 = clampi((y0 < y1 ? y0 : y1) - 2, 0, MH - 1), by1 = clampi((y0 > y1 ? y0 : y1) + 2, 0, MH - 1);
+    int R0 = (int)ceilf(rad) + 1;
+    int bx0 = clampi((x0 < x1 ? x0 : x1) - R0, 0, MW - 1), bx1 = clampi((x0 > x1 ? x0 : x1) + R0, 0, MW - 1);
+    int by0 = clampi((y0 < y1 ? y0 : y1) - R0, 0, MH - 1), by1 = clampi((y0 > y1 ? y0 : y1) + R0, 0, MH - 1);
     for (int y = by0; y <= by1 && w->n < WALLPIX; y++)
         for (int x = bx0; x <= bx1 && w->n < WALLPIX; x++) {
             float t = L2 > 0 ? ((x - x0) * dx + (y - y0) * dy) / L2 : 0;
             t = clampf(t, 0, 1);
             float qx = x0 + dx * t - x, qy = y0 + dy * t - y;
-            if (qx * qx + qy * qy > 1.6f * 1.6f) continue;
+            if (qx * qx + qy * qy > rad * rad) continue;
             int p = y * MW + x;
             if (S->solid[p]) continue;
             int bad = 0;
@@ -384,11 +386,19 @@ static void wall_break(int id) {
         }
         w->frz = 0;
     }
-    for (int k = 0; k < w->n; k += 3) {
+    for (int k = 0; k < w->n; k += w->dam ? 1 : 3) {
         int p = w->pix[k];
-        uint32_t c = w->type == SO_ICE ? RGBA(200, 240, 255, 255) : w->type == SO_BARR ? RGBA(120, 84, 50, 255) : RGBA(150, 150, 150, 255);
-        fx_add((float)(p % MW), (float)(p / MW), frands() * 15, frands() * 15, 0.7f, c, 5);
+        uint32_t c = w->type == SO_ICE || w->style == 2 ? RGBA(200, 240, 255, 255) : w->type == SO_BARR ? RGBA(120, 84, 50, 255) : w->style == 1 ? RGBA(196, 168, 112, 255) : RGBA(150, 150, 150, 255);
+        float sp = w->dam ? 34.f : 15.f;
+        fx_add((float)(p % MW), (float)(p / MW), frands() * sp, frands() * sp, w->dam ? 1.1f : 0.7f, c, 5);
     }
+    if (w->dam && w->style == 2 && S->meltHP > 0)
+        for (int k = 0; k < w->n; k += 2) {
+            int p = w->pix[k];
+            S->solid[p] = 0;
+            sim_spawn((float)(p % MW) + frand(), (float)(p / MW) + frand(), frands() * 10, frands() * 10, S->meltHP, PT_WATER);
+            S->solid[p] = SO_WALL;
+        }
     if (w->type != SO_ICE) sfx_play(SFX_CRUMBLE);
     wall_remove(id);
 }
@@ -744,6 +754,9 @@ int turret_can_place(int type, int cx, int cy) {
     if (fx < 2 || fy < 2 || fx + TFOOT > MW - 2 || fy + TFOOT > MH - 2) return 0;
     for (int k = 0; k < S->ncamp; k++)
         if (sq(cx - S->cx[k]) + sq(cy - S->cy[k]) < sq(S->cr[k] + 10)) return 0;
+    if (S->nbR > 0)
+        for (int k = 0; k < S->nsx; k++)
+            if (sq(cx - S->sx[k]) + sq(cy - S->sy[k]) < sq(S->nbR)) return 0;
     for (int i = 0; i < MAXTUR; i++)
         if (G.tur[i].alive && G.tur[i].fall <= 0 && sq(cx - G.tur[i].x) + sq(cy - G.tur[i].y) < 13.f * 13.f) return 0;
     for (int y = fy; y < fy + TFOOT; y++)
@@ -1437,7 +1450,7 @@ void ability_cast(int ab, float x, float y, float x2, float y2) {
 static void ability_tick(float dt) {
     for (int k = 0; k < AB_COUNT; k++) {
         if (!ST.a[k].unlocked) continue;
-        if (G.abCharges[k] < ST.a[k].charges) {
+        if (G.abCharges[k] < ST.a[k].charges && G.L.started) {
             G.abCd[k] -= dt;
             if (G.abCd[k] <= 0) {
                 G.abCharges[k]++;
@@ -1635,6 +1648,7 @@ void combat_update(float dt) {
         case TT_SEED: t_seeder(t, ti, dt); break;
         }
     }
+    int damGone = 0;
     for (int i = 0; i < G.nwalls; i++) {
         Wall *w = &G.walls[i];
         if (!w->alive) continue;
@@ -1643,7 +1657,38 @@ void combat_update(float dt) {
             w->life -= dt;
             if (w->life <= 0) { wall_break(i); continue; }
         }
-        if (w->hp <= 0) wall_break(i);
+        if (w->dam && w->decay > 0 && G.L.started && !G.L.finished && G.L.t >= w->decayAt) {
+            w->hp -= w->decay * dt;
+            int stg = (int)((1.f - w->hp / w->hpMax) * 4.f);
+            if (stg > w->stage && stg < 4) {
+                w->stage = stg;
+                uint32_t dc = w->style == 2 ? RGBA(214, 242, 255, 255) : w->style == 1 ? RGBA(196, 168, 112, 255) : RGBA(150, 150, 158, 255);
+                for (int k = 0; k < 14 + stg * 6 && w->n > 0; k++) {
+                    int q = w->pix[xr() % (uint32_t)w->n];
+                    fx_add((float)(q % MW) + 0.5f, (float)(q / MW) + 0.5f, frands() * 24, frands() * 24, 0.6f + frand() * 0.4f, dc, 5);
+                }
+                if (G.sfxCd[SFX_CRUMBLE] <= 0) { sfx_play(SFX_CRUMBLE); G.sfxCd[SFX_CRUMBLE] = 0.3f; }
+            }
+            if (w->hp < w->hpMax * 0.25f && (xr() & 7) == 0 && w->n > 0 && G.nfx < MAXFX - 200) {
+                int q = w->pix[xr() % (uint32_t)w->n];
+                fx_add((float)(q % MW) + 0.5f, (float)(q / MW) + 0.5f, frands() * 10, frands() * 10 - 6, 0.5f, w->style == 2 ? RGBA(214, 242, 255, 255) : RGBA(140, 130, 120, 255), 5);
+            }
+        }
+        if (w->hp <= 0) {
+            if (w->dam) {
+                damGone = 1;
+                float cx = (w->x0 + w->x1) * 0.5f, cy = (w->y0 + w->y1) * 0.5f;
+                ring_add(cx, cy, 34, 0.7f, 7);
+                ring_add(cx, cy, 20, 0.5f, w->style == 2 ? 1 : 0);
+            }
+            wall_break(i);
+        }
+    }
+    if (damGone) {
+        sim_refield();
+        G.damBroke++;
+        G.shake = fmaxf(G.shake, 6.f);
+        sfx_play(SFX_BOOM);
     }
     update_projectiles(dt);
     ability_tick(dt);
@@ -1732,6 +1777,21 @@ void game_start_level(int level, int mode) {
         wall_place(108, 80, 132, 80, SO_BARR, 0, bh * 1.5f, 0);
         wall_place(508, 80, 532, 80, SO_BARR, 0, bh * 1.5f, 0);
     }
+    G.damBroke = 0;
+    const DamDef *dd;
+    int dstyle, nd = level_dams(level, &dd, &dstyle);
+    for (int k = 0; k < nd; k++) {
+        int id = wall_place_r((int)dd[k].x0, (int)dd[k].y0, (int)dd[k].x1, (int)dd[k].y1, SO_WALL, 0, 3000.f, 0, 3.6f);
+        if (id < 0) continue;
+        Wall *w = &G.walls[id];
+        w->dam = k + 1; w->style = dstyle; w->brk = dd[k].brk;
+        if (G.L.endless) {
+            float t1 = end_t0(&G.L, dd[k].brk), t0 = end_t0(&G.L, dd[k].brk - 3);
+            w->decayAt = t0;
+            w->decay = w->hpMax / fmaxf(10.f, t1 - t0);
+        }
+    }
+    if (nd > 0) sim_refield();
     sim_build_lists();
 }
 
@@ -1776,6 +1836,10 @@ void game_update(float dt) {
             if (S->np == 0 || L->recede > 40.f) finish(1);
         }
     } else {
+        if (!L->started && !L->finished) {
+            L->prep += dt;
+            if (L->prep >= PREP_MAX) { L->started = 1; sfx_play(SFX_SURGE); }
+        }
         combat_update(dt);
     }
 }

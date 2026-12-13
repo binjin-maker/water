@@ -344,21 +344,34 @@ static void data_path(char *buf, int n, const char *file) {
     snprintf(buf, (size_t)n, "%s/.floodline/%s", hd, file);
 #endif
 }
-static void save_path(char *buf, int n) { data_path(buf, n, "save.txt"); }
+int g_slot = 1;
+static void slot_path(char *buf, int n, int slot) {
+    char f[32];
+    snprintf(f, sizeof f, "save%d.txt", slot);
+    data_path(buf, n, f);
+}
 
 double g_playSecs;
-void playtime_load(void) {
-    char p[512];
-    data_path(p, sizeof p, "playtime.txt");
-    FILE *f = fopen(p, "r");
-    if (!f) return;
-    double v = 0;
-    if (fscanf(f, "%lf", &v) == 1 && v >= 0 && v < 1e9) g_playSecs = v;
-    fclose(f);
+static void pt_path(char *buf, int n, int slot) {
+    char f[32];
+    snprintf(f, sizeof f, "playtime%d.txt", slot);
+    data_path(buf, n, f);
 }
+static double pt_read(int slot) {
+    char p[512];
+    pt_path(p, sizeof p, slot);
+    FILE *f = fopen(p, "r");
+    double v = 0;
+    if (f) {
+        if (fscanf(f, "%lf", &v) != 1 || v < 0 || v > 1e9) v = 0;
+        fclose(f);
+    }
+    return v;
+}
+void playtime_load(void) { g_playSecs = pt_read(g_slot); }
 void playtime_save(void) {
     char p[512];
-    data_path(p, sizeof p, "playtime.txt");
+    pt_path(p, sizeof p, g_slot);
     FILE *f = fopen(p, "w");
     if (!f) return;
     fprintf(f, "%.1f\n", g_playSecs);
@@ -371,9 +384,21 @@ void save_defaults(void) {
     SV.shake = 1;
 }
 
-void save_write(void) {
+static void settings_write(void) {
     char path[512];
-    save_path(path, sizeof path);
+    data_path(path, sizeof path, "settings.txt");
+    FILE *f = fopen(path, "w");
+    if (!f) return;
+    fprintf(f, "set %.3f %.3f %.3f %d %d %d\n", SV.volMaster, SV.volSfx, SV.volAmb, SV.fullscreen, SV.showFps, SV.shake);
+    fprintf(f, "mus %.3f\n", SV.volMusic);
+    fprintf(f, "slot %d\n", g_slot);
+    fclose(f);
+}
+
+void save_write(void) {
+    settings_write();
+    char path[512];
+    slot_path(path, sizeof path, g_slot);
     char tmp[540];
     snprintf(tmp, sizeof tmp, "%s.tmp", path);
     FILE *f = fopen(tmp, "w");
@@ -384,8 +409,6 @@ void save_write(void) {
         fprintf(f, "lv %d %d %d %d %d %d %d %.3f %.3f %.3f\n", l, SV.clr[l][0], SV.clr[l][1], SV.clr[l][2], SV.perf[l][0], SV.perf[l][1], SV.perf[l][2], SV.best[l][0], SV.best[l][1], SV.best[l][2]);
     for (int i = 0; i < NNODES; i++)
         if (NODES[i].rank > 0) fprintf(f, "node %s %d\n", NODES[i].key, NODES[i].rank);
-    fprintf(f, "set %.3f %.3f %.3f %d %d %d\n", SV.volMaster, SV.volSfx, SV.volAmb, SV.fullscreen, SV.showFps, SV.shake);
-    fprintf(f, "mus %.3f\n", SV.volMusic);
     fprintf(f, "bsel");
     for (int t = 0; t < TT_COUNT; t++) fprintf(f, " %d", SV.buildSel[t]);
     fprintf(f, "\n");
@@ -397,10 +420,7 @@ void save_write(void) {
     rename(tmp, path);
 }
 
-void save_read(void) {
-    save_defaults();
-    char path[512];
-    save_path(path, sizeof path);
+static void parse_file(const char *path, int progress, int settings) {
     FILE *f = fopen(path, "r");
     if (!f) return;
     char line[512];
@@ -411,7 +431,11 @@ void save_read(void) {
         float x, y, z;
         double dd;
         if (sscanf(line, "v %d", &a) == 1) ver = a;
-        else if (sscanf(line, "mus %f", &x) == 1) SV.volMusic = clampf(x, 0, 1);
+        else if (sscanf(line, "mus %f", &x) == 1) { if (settings) SV.volMusic = clampf(x, 0, 1); }
+        else if (sscanf(line, "slot %d", &a) == 1) { if (settings && a >= 1 && a <= 3) g_slot = a; }
+        else if (sscanf(line, "set %f %f %f %d %d %d", &x, &y, &z, &a, &b, &c) == 6) {
+            if (settings) { SV.volMaster = x; SV.volSfx = y; SV.volAmb = z; SV.fullscreen = a; SV.showFps = b; SV.shake = c; }
+        } else if (!progress) continue;
         else if (sscanf(line, "cur %lf %f %f", &dd, &x, &y) == 3) { SV.cur[0] = dd; SV.cur[1] = x; SV.cur[2] = y; }
         else if (sscanf(line, "lv %d %d %d %d %d %d %d %f %f %f", &a, &b, &c, &d, &e, &g, &h, &x, &y, &z) == 10) {
             if (ver < 2 && a == 18) a = LV_NILE;
@@ -426,8 +450,6 @@ void save_read(void) {
                 if (NODES[i].maxr >= 0 && a > NODES[i].maxr) a = NODES[i].maxr;
                 NODES[i].rank = a;
             }
-        } else if (sscanf(line, "set %f %f %f %d %d %d", &x, &y, &z, &a, &b, &c) == 6) {
-            SV.volMaster = x; SV.volSfx = y; SV.volAmb = z; SV.fullscreen = a; SV.showFps = b; SV.shake = c;
         } else if (!strncmp(line, "bsel", 4)) {
             char *p = line + 4;
             for (int t = 0; t < TT_COUNT; t++) {
@@ -441,7 +463,114 @@ void save_read(void) {
         }
     }
     fclose(f);
+}
+
+static void progress_load(void) {
+    char path[512];
+    slot_path(path, sizeof path, g_slot);
+    parse_file(path, 1, 0);
     int r = findk("rep_unl");
     if (r >= 0 && NODES[r].rank < 1) NODES[r].rank = 1;
     SV.dev = 0;
+}
+
+void save_read(void) {
+    save_defaults();
+    char sp[512], old[512];
+    data_path(sp, sizeof sp, "settings.txt");
+    data_path(old, sizeof old, "save.txt");
+    FILE *t = fopen(sp, "r");
+    if (t) { fclose(t); parse_file(sp, 0, 1); }
+    else parse_file(old, 0, 1);
+    char s1[512];
+    slot_path(s1, sizeof s1, 1);
+    FILE *a = fopen(s1, "r"), *b = fopen(old, "r");
+    if (a) fclose(a);
+    if (b) fclose(b);
+    if (!a && b) {
+        int keep = g_slot;
+        g_slot = 1;
+        parse_file(old, 1, 0);
+        save_write();
+        char op[512], np[512];
+        data_path(op, sizeof op, "playtime.txt");
+        pt_path(np, sizeof np, 1);
+        FILE *o = fopen(op, "r");
+        if (o) {
+            double v = 0;
+            if (fscanf(o, "%lf", &v) == 1) { FILE *n = fopen(np, "w"); if (n) { fprintf(n, "%.1f\n", v); fclose(n); } }
+            fclose(o);
+            remove(op);
+        }
+        remove(old);
+        g_slot = keep;
+        save_defaults();
+        parse_file(sp, 0, 1);
+        tree_build();
+    }
+    progress_load();
+}
+
+static void progress_reset(void) {
+    float vm = SV.volMaster, vs = SV.volSfx, va = SV.volAmb, vu = SV.volMusic;
+    int fs = SV.fullscreen, sh = SV.shake, fp = SV.showFps;
+    save_defaults();
+    SV.volMaster = vm; SV.volSfx = vs; SV.volAmb = va; SV.volMusic = vu;
+    SV.fullscreen = fs; SV.shake = sh; SV.showFps = fp;
+    tree_build();
+    progress_load();
+    stats_compute();
+}
+
+void save_switch(int slot) {
+    if (slot < 1 || slot > 3) return;
+    save_write();
+    playtime_save();
+    g_slot = slot;
+    progress_reset();
+    playtime_load();
+    save_write();
+}
+
+void save_wipe(int slot) {
+    char p[512];
+    slot_path(p, sizeof p, slot);
+    remove(p);
+    pt_path(p, sizeof p, slot);
+    remove(p);
+    if (slot == g_slot) {
+        progress_reset();
+        g_playSecs = 0;
+        settings_write();
+    }
+}
+
+int save_peek(int slot, SlotInfo *o) {
+    memset(o, 0, sizeof *o);
+    char p[512];
+    slot_path(p, sizeof p, slot);
+    FILE *f = fopen(p, "r");
+    if (!f) return 0;
+    char line[512];
+    int ver = 1;
+    while (fgets(line, sizeof line, f)) {
+        int a, b, c, d, e, g, h;
+        float x, y, z;
+        double dd;
+        if (sscanf(line, "v %d", &a) == 1) ver = a;
+        else if (sscanf(line, "cur %lf %f %f", &dd, &x, &y) == 3) { o->scrap = dd; o->seals = (int)x; o->stars = (int)y; }
+        else if (sscanf(line, "lv %d %d %d %d %d %d %d %f %f %f", &a, &b, &c, &d, &e, &g, &h, &x, &y, &z) == 10) {
+            if (ver < 2 && a == 18) a = LV_NILE;
+            if (a >= 0 && a < NLEVELS) {
+                if (b) o->cleared++;
+                o->badges += b + c + d + e + g + h;
+                if (b && a + 1 > o->furthest) o->furthest = a + 1;
+            }
+        } else if (sscanf(line, "end %d %d %d", &a, &b, &c) == 3) { if (b > o->endBest) o->endBest = b; }
+        else if (!strncmp(line, "node ", 5)) o->nodes++;
+    }
+    fclose(f);
+    o->secs = pt_read(slot);
+    o->used = 1;
+    return 1;
 }

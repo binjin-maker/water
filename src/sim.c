@@ -649,7 +649,7 @@ void sim_compute_fields(void) {
             int xx = x + ox[k], yy = y + oy[k];
             if (xx < 0 || yy < 0 || xx >= MW || yy >= MH) continue;
             int q = yy * MW + xx;
-            if (S->mat[q] == MAT_ROCK) continue;
+            if (S->mat[q] == MAT_ROCK || S->solid[q] == SO_WALL) continue;
             float cst = S->land[q] ? 5.f : 1.f;
             if (k >= 4) cst *= 1.4142f;
             float nd = t.d + cst;
@@ -669,12 +669,25 @@ void sim_compute_fields(void) {
             int p = y * MW + x;
             float dl = x > 0 ? S->dist[p - 1] : S->dist[p], dr = x < MW - 1 ? S->dist[p + 1] : S->dist[p];
             float du = y > 0 ? S->dist[p - MW] : S->dist[p], dd = y < MH - 1 ? S->dist[p + MW] : S->dist[p];
-            if (x > 0 && S->mat[p - 1] == MAT_ROCK) dl = S->dist[p];
-            if (x < MW - 1 && S->mat[p + 1] == MAT_ROCK) dr = S->dist[p];
-            if (y > 0 && S->mat[p - MW] == MAT_ROCK) du = S->dist[p];
-            if (y < MH - 1 && S->mat[p + MW] == MAT_ROCK) dd = S->dist[p];
+            if (x > 0 && (S->mat[p - 1] == MAT_ROCK || S->solid[p - 1] == SO_WALL)) dl = S->dist[p];
+            if (x < MW - 1 && (S->mat[p + 1] == MAT_ROCK || S->solid[p + 1] == SO_WALL)) dr = S->dist[p];
+            if (y > 0 && (S->mat[p - MW] == MAT_ROCK || S->solid[p - MW] == SO_WALL)) du = S->dist[p];
+            if (y < MH - 1 && (S->mat[p + MW] == MAT_ROCK || S->solid[p + MW] == SO_WALL)) dd = S->dist[p];
             float gx = dl - dr, gy = du - dd, m = sqrtf(gx * gx + gy * gy);
             if (m > 1e-4f) { S->fdx[p] = gx / m; S->fdy[p] = gy / m; }
             else { S->fdx[p] = S->fdy[p] = 0; }
         }
+}
+
+void sim_refield(void) {
+    static float off[NPIX];
+    for (int p = 0; p < NPIX; p++) off[p] = S->h[p] - S->fl[p];
+    sim_compute_fields();
+    for (int p = 0; p < NPIX; p++) {
+        float fl = 2.f + 0.08f * S->dist[p];
+        S->fl[p] = fl;
+        S->h[p] = fl + off[p];
+    }
+    sim_all_cells();
+    S->redraw = 1;
 }

@@ -22,7 +22,7 @@ static const char *volatile vmark = VERSION_MARK;
 const char *upd_local_version(void) { return GAME_VERSION; }
 
 enum { U_IDLE, U_CHECKING, U_UPTODATE, U_DOWNLOADING, U_READY, U_FAILED, U_OFFLINE };
-enum { SC_TITLE, SC_LEVELS, SC_TREE, SC_PLAY, SC_ENDLESS };
+enum { SC_TITLE, SC_LEVELS, SC_TREE, SC_PLAY, SC_SAVES };
 enum { TOOL_NONE, TOOL_TURRET, TOOL_AIM, TOOL_WALL, TOOL_ABIL, TOOL_WOOD };
 
 #define BAR_Y (MAPY + MH)
@@ -35,7 +35,7 @@ static const Color TT_COL[TT_COUNT] = {{196, 202, 216, 255}, {246, 128, 52, 255}
 static RenderTexture2D screenRT, worldRT;
 static Texture2D mapTex;
 static uint32_t *frameBuf, *tcol;
-static Texture2D thumbs[NLEVELS];
+static Texture2D thumbs[NMAPS];
 static Font F;
 static int scene = SC_TITLE, quitReq;
 static float T;
@@ -323,7 +323,28 @@ static uint32_t wall_color(int p, int so, int x, int y) {
     if (y < MH - 1 && S->solid[p + MW] != so) edge = 3;
     int r, g, b;
     uint32_t hh = hsh(x, y, 9);
-    if (so == SO_WALL) {
+    if (so == SO_WALL && w && w->dam && w->style == 1) {
+        int bx = (x + ((y / 3) & 1) * 3) % 6, by = y % 3;
+        r = 200; g = 174; b = 120;
+        if (by == 0 || bx == 0) { r = 150; g = 124; b = 80; }
+        else if (by == 1 && bx < 3) { r = 222; g = 198; b = 146; }
+        if (edge == 2) { r = 232; g = 210; b = 160; }
+        else if (edge == 3 || edge == 1) { r = 112; g = 90; b = 58; }
+    } else if (so == SO_WALL && w && w->dam && w->style == 2) {
+        r = 196; g = 232; b = 250;
+        if ((hh & 31) == 0) { r = 250; g = 254; b = 255; }
+        if (((x * 3 + y * 5) % 11) == 0) { r = 150; g = 206; b = 240; }
+        if (edge == 2) { r = 236; g = 250; b = 255; }
+        else if (edge) { r = 110; g = 172; b = 220; }
+    } else if (so == SO_WALL && w && w->dam) {
+        int bw = 5, row = y / 3, bx = (x + (row & 1) * 2) % bw, by = y % 3;
+        r = 188; g = 168; b = 132;
+        if (by == 0 || bx == 0) { r = 118; g = 100; b = 76; }
+        else if ((hh & 7) == 0) { r = 206; g = 188; b = 150; }
+        if (edge == 2) { r = 226; g = 210; b = 172; }
+        else if (edge == 3) { r = 84; g = 70; b = 52; }
+        else if (edge == 1) { r = 108; g = 92; b = 70; }
+    } else if (so == SO_WALL) {
         r = 168; g = 166; b = 172;
         if (((x + (y / 2) * 3) % 5) == 0 || ((y % 2) == 0 && (hh & 3) == 0)) { r = 136; g = 134; b = 142; }
         if (edge == 2) { r = 214; g = 212; b = 220; }
@@ -1467,13 +1488,23 @@ static void draw_world_objects(void) {
             if (along > 0 && perp2 < rr * rr) Lmax = fminf(Lmax, along - sqrtf(rr * rr - perp2));
         }
         if (Lmax < 3) continue;
-        for (int q = 0; q < 2; q++) {
-            float L = fminf(Lmax, t->range * (q ? 0.42f : 0.72f) * (0.9f + 0.1f * sinf(T * 41 + i * 3 + q))), h = t->s1 * PI / 180 * (q ? 0.32f : 0.6f);
-            Vector2 a = {ox, oy}, b = {ox + cosf(t->ang - h) * L, oy + sinf(t->ang - h) * L}, c = {ox + cosf(t->ang + h) * L, oy + sinf(t->ang + h) * L};
-            Color col = t->type == TT_CRYO ? (q ? (Color){150, 210, 255, 52} : (Color){60, 120, 210, 46}) : q ? (Color){255, 220, 140, 70} : (Color){255, 110, 30, 46};
-            DrawTriangle(a, b, c, col);
-            DrawTriangle(a, c, b, col);
+        int cryo = t->type == TT_CRYO;
+        float L = fminf(Lmax, t->range * 0.74f), h = t->s1 * PI / 180 * 0.55f;
+        Color hot = cryo ? (Color){214, 246, 255, 255} : (Color){255, 236, 160, 255};
+        Color mid = cryo ? (Color){150, 214, 255, 255} : (Color){255, 140, 40, 255};
+        Color edge = cryo ? (Color){60, 120, 230, 255} : (Color){230, 70, 20, 255};
+        for (int b = 0; b < (cryo ? 28 : 24); b++) {
+            float sp = 2.2f + (hsh(i, b, 3) & 255) / 255.f * 1.4f, ph0 = (hsh(i, b, 5) & 1023) / 1023.f;
+            float cyc = T * sp + ph0, u = cyc - floorf(cyc);
+            uint32_t hb = hsh(i * 37 + b, (int)floorf(cyc), 11);
+            float d = 2.f + u * L, lat = ((hb & 1023) / 1023.f - 0.5f) * 2.f * h * d * (0.35f + 0.65f * u);
+            float x = ox + ca * d - sa * lat, y = oy + sa * d + ca * lat;
+            float r = 1.8f + u * (cryo ? 5.2f : 5.f), a = (1.f - u * u) * (0.55f + 0.45f * ((hb >> 10 & 255) / 255.f));
+            Color in = u < 0.35f ? hot : mid;
+            DrawCircleGradient((int)x, (int)y, r, CA(in, a * (cryo ? 0.9f : 0.6f)), CA(edge, 0));
+            if (cryo && u < 0.7f) DrawCircleGradient((int)x, (int)y, r * 0.45f, CA(hot, a * 0.7f), CA(mid, 0));
         }
+        DrawCircleGradient((int)(ox + ca * 2), (int)(oy + sa * 2), 3.5f + 0.8f * sinf(T * 37.f + i), CA(hot, cryo ? 0.55f : 0.7f), CA(mid, 0));
     }
     for (int i = 0; i < G.nfx; i++) {
         Fx *f = &G.fx[i];
@@ -1605,7 +1636,7 @@ static int level_unlocked(int l) { return l == 0 || SV.clr[l - 1][0] || SV.clr[l
 
 static void build_thumbs(void) {
     LevelRun tmp;
-    for (int l = 0; l < NLEVELS; l++) {
+    for (int l = 0; l < NMAPS; l++) {
         level_generate(l, 0, &tmp);
         terrain_all();
         Image im = GenImageColor(128, 62, BLACK);
@@ -1822,28 +1853,9 @@ static void draw_settings(void) {
         TS("TIME PLAYED", x + 14, y + 151, UI_DIM);
         TS(pt, x + 14 + TW("TIME PLAYED") + 8, y + 151, UI_GOLD);
     }
-    static double wipeT = -10;
-    int armed = GetTime() - wipeT < 3.0;
-    if (button(x + 14, y + h - 24, 110, 16, armed ? "CLICK TO CONFIRM" : "WIPE SAVE DATA", 1, armed ? (Color){170, 50, 44, 255} : (Color){90, 40, 44, 255})) {
-        if (!armed) wipeT = GetTime();
-        else {
-            float vm = SV.volMaster, vs = SV.volSfx, va = SV.volAmb, vu = SV.volMusic;
-            int fs2 = SV.fullscreen, sh = SV.shake, fp = SV.showFps;
-            save_defaults();
-            SV.volMaster = vm; SV.volSfx = vs; SV.volAmb = va; SV.volMusic = vu;
-            SV.fullscreen = fs2; SV.shake = sh; SV.showFps = fp;
-            tree_build();
-            stats_compute();
-            spr_refresh();
-            save_write();
-            wipeT = -10;
-            settingsOpen = 0; pauseMenu = 0; helpOpen = 0; selLevel = -1;
-            scene = SC_TITLE;
-            demo_start();
-            say("Save data wiped");
-            return;
-        }
-    }
+    char sv[40];
+    snprintf(sv, sizeof sv, "Playing on SAVE %d", g_slot);
+    TS(sv, x + 14, y + h - 20, UI_DIM);
     if (button(x + w - 94, y + h - 24, 80, 16, "BACK", 1, UI_PANEL2) || esc_pressed()) { settingsOpen = 0; save_write(); }
     uiUsed = 1;
 }
@@ -1902,8 +1914,10 @@ static void scene_title(float dt) {
     TC("TOWER DEFENSE AGAINST A FLOOD", SW / 2, ty + 56, UI_TEXT);
     int bx = SW / 2 - 70, by = 156;
     if (button(bx, by, 140, 20, "PLAY", 1, (Color){40, 110, 70, 255})) { g_sfxMute = 0; scene = SC_LEVELS; }
-    if (button(bx, by + 26, 140, 18, "ENDLESS", 1, (Color){44, 80, 130, 255})) { g_sfxMute = 0; scene = SC_ENDLESS; selEnd = -1; }
-    if (button(bx, by + 50, 140, 18, "SKILL TREE", 1, UI_PANEL2)) { g_sfxMute = 0; scene = SC_TREE; }
+    if (button(bx, by + 26, 140, 18, "SKILL TREE", 1, UI_PANEL2)) { g_sfxMute = 0; scene = SC_TREE; }
+    char sb[24];
+    snprintf(sb, sizeof sb, "SAVES  (SAVE %d)", g_slot);
+    if (button(bx, by + 50, 140, 18, sb, 1, (Color){44, 80, 130, 255})) { g_sfxMute = 0; save_write(); scene = SC_SAVES; }
     if (button(bx, by + 74, 140, 18, "SETTINGS", 1, UI_PANEL2)) settingsOpen = 1;
     if (button(bx, by + 98, 140, 18, "QUIT", 1, (Color){90, 40, 44, 255})) quitReq = 1;
     char vb[64];
@@ -1944,12 +1958,14 @@ static int tab(int x, int y, int w, const char *label, int active) {
 static void topbar_menu(void) {
     R(0, 0, SW, 16, UI_EDGE);
     R(0, 0, SW, 15, UI_PANEL);
-    if (tab(2, 1, 92, "< LEVEL SELECT", scene == SC_LEVELS)) { scene = SC_LEVELS; selLevel = -1; }
-    if (tab(96, 1, 60, "ENDLESS", scene == SC_ENDLESS)) { scene = SC_ENDLESS; selEnd = -1; }
-    if (tab(158, 1, 74, "SKILL TREE", scene == SC_TREE)) scene = SC_TREE;
-    if (tab(234, 1, 40, "MENU", 0)) { scene = SC_TITLE; demo_start(); }
+    if (tab(2, 1, 92, "< LEVEL SELECT", scene == SC_LEVELS)) { scene = SC_LEVELS; selLevel = -1; selEnd = -1; }
+    if (tab(96, 1, 74, "SKILL TREE", scene == SC_TREE)) scene = SC_TREE;
+    if (tab(172, 1, 40, "MENU", 0)) { scene = SC_TITLE; demo_start(); }
+    char sl[16];
+    snprintf(sl, sizeof sl, "SAVE %d", g_slot);
+    TS(sl, 218, 3, UI_DIM);
     ui_currency_bar(SW - 4, 3);
-    if (SV.dev) TS("DEV", 280, 3, UI_GOLD);
+    if (SV.dev) TS("DEV", 262, 3, UI_GOLD);
 }
 
 static void mode_badges(int l, int x, int y) {
@@ -1964,11 +1980,38 @@ static void mode_badges(int l, int x, int y) {
     }
 }
 
+static void endless_page(void);
+static void level_pages_nav(int pages, int modal) {
+    static const char *PN[3] = {"LEVELS 1-12", "LEVELS 13-24", "ENDLESS"};
+    int x = SW - 4;
+    for (int k = pages - 1; k >= 0; k--) {
+        int w = TW(PN[k]) + 14;
+        x -= w + 2;
+        if (!modal && tab(x, SH - 15, w, PN[k], levPage == k)) { levPage = k; selLevel = -1; selEnd = -1; }
+        else if (modal) { panel(x, SH - 15, w, 13, levPage == k ? (Color){60, 96, 150, 255} : (Color){30, 42, 66, 255}); TC(PN[k], x + w / 2, SH - 13, levPage == k ? UI_TEXT : UI_DIM); }
+    }
+    if (!modal) {
+        if (IsKeyPressed(KEY_LEFT) && levPage > 0) levPage--;
+        if (IsKeyPressed(KEY_RIGHT) && levPage < pages - 1) levPage++;
+    }
+}
+
 static void scene_levels(void) {
-    uiBlock = selLevel >= 0;
-    menu_bg();
-    int cw = 150, ch = 98, gx = 8, gy = 22, sp = 8, pages = (NLEVELS + 11) / 12;
+    int lp = (NLEVELS + 11) / 12, pages = lp + 1;
     if (levPage >= pages) levPage = pages - 1;
+    menu_bg();
+    if (levPage == lp) {
+        endless_page();
+        if (selEnd < 0) {
+            TS("Clear a level on Normal to unlock its endless map.", 10, SH - 12, UI_DIM);
+            level_pages_nav(pages, 0);
+            if (esc_pressed()) { scene = SC_TITLE; demo_start(); }
+        }
+        topbar_menu();
+        return;
+    }
+    uiBlock = selLevel >= 0;
+    int cw = 150, ch = 98, gx = 8, gy = 22, sp = 8;
     for (int i = 0; i < 12; i++) {
         int l = levPage * 12 + i;
         if (l >= NLEVELS) break;
@@ -2028,13 +2071,7 @@ static void scene_levels(void) {
         uiUsed = 1;
     } else {
         TS("Pick a level. Each clear unlocks the next one.", 10, SH - 12, UI_DIM);
-        if (pages > 1) {
-            char pb[24];
-            snprintf(pb, sizeof pb, "PAGE %d/%d", levPage + 1, pages);
-            TC(pb, SW - 62, SH - 12, UI_TEXT);
-            if ((button(SW - 118, SH - 15, 20, 13, "<", levPage > 0, UI_PANEL2) || IsKeyPressed(KEY_LEFT)) && levPage > 0) levPage--;
-            if ((button(SW - 26, SH - 15, 20, 13, ">", levPage < pages - 1, UI_PANEL2) || IsKeyPressed(KEY_RIGHT)) && levPage < pages - 1) levPage++;
-        }
+        level_pages_nav(pages, 0);
         if (esc_pressed()) { scene = SC_TITLE; demo_start(); }
     }
     topbar_menu();
@@ -2051,15 +2088,14 @@ static void end_marks(int e, int x, int y) {
     }
 }
 
-static void scene_endless(void) {
+static void endless_page(void) {
     uiBlock = selEnd >= 0;
-    menu_bg();
     TS("ENDLESS", 10, 22, UI_GOLD);
     TS("The flood never stops. Every surge is bigger, and pays more.", 62, 22, UI_DIM);
     int cw = 150, ch = 98, gx = 8, gy = 36, sp = 8;
     for (int e = 0; e < NEND; e++) {
         int l = END_LV[e], c = e % 4, r = e / 4, x = gx + c * (cw + sp), y = gy + r * (ch + 8);
-        int un = SV.clr[l][0] || SV.dev, hov = in(x, y, cw, ch) && selEnd < 0;
+        int un = SV.clr[END_UNL[e]][0] || SV.dev, hov = in(x, y, cw, ch) && selEnd < 0;
         if (hov) { uiUsed = 1; if (un) curHov = 1; }
         panel(x, y, cw, ch, hov && un ? (Color){44, 62, 96, 255} : UI_PANEL);
         TS(LEVELS[l].name, x + 6, y + 4, un ? UI_TEXT : UI_DIM);
@@ -2069,7 +2105,7 @@ static void scene_endless(void) {
         if (!un) {
             R(x + 11, y + 17, 128, 62, (Color){0, 0, 0, 120});
             ico_lock(x + cw / 2 - 3, y + 40);
-            snprintf(b, sizeof b, "Clear level %d", l + 1);
+            snprintf(b, sizeof b, "Clear level %d", END_UNL[e] + 1);
             TS(b, x + 8, y + 84, UI_DIM);
         } else {
             if (SV.endBest[e] > 0) snprintf(b, sizeof b, "BEST %d", SV.endBest[e]);
@@ -2126,10 +2162,74 @@ static void scene_endless(void) {
         ico_cur(CUR_SEAL, ix, by + 71);
         TS("30 surges +1", ix + 12, by + 70, UI_TEXT);
         ico_cur(CUR_STAR, ix + 12 + TW("30 surges +1") + 3, by + 71);
-        TS("Clear a level on Normal to unlock its endless map.", 10, SH - 12, UI_DIM);
-        if (esc_pressed()) { scene = SC_TITLE; demo_start(); }
     }
-    topbar_menu();
+}
+
+static void scene_saves(void) {
+    menu_bg();
+    TS("SAVES", 10, 22, UI_GOLD);
+    TS("Each save has its own levels, upgrades, currencies and records.", 50, 22, UI_DIM);
+    static double armT[4] = {-10, -10, -10, -10};
+    int cw = 198, ch = 262, gy = 38;
+    for (int k = 1; k <= 3; k++) {
+        SlotInfo o;
+        save_peek(k, &o);
+        int x = 13 + (k - 1) * (cw + 12), y = gy, cur = k == g_slot;
+        panel(x, y, cw, ch, cur ? (Color){34, 52, 84, 255} : UI_PANEL);
+        char b[64];
+        snprintf(b, sizeof b, "SAVE %d", k);
+        TBIG(b, x + 10, y + 8, 20, UI_TEXT);
+        if (cur) { int bw = TW("PLAYING") + 10; panel(x + cw - bw - 8, y + 12, bw, 13, (Color){120, 90, 30, 255}); TC("PLAYING", x + cw - bw / 2 - 8, y + 14, UI_GOLD); }
+        int ly = y + 40;
+        if (o.used) {
+            snprintf(b, sizeof b, "Furthest level    %d / %d", o.furthest, NLEVELS);
+            TS(b, x + 10, ly, UI_TEXT); ly += 14;
+            snprintf(b, sizeof b, "Levels cleared    %d", o.cleared);
+            TS(b, x + 10, ly, UI_TEXT); ly += 14;
+            snprintf(b, sizeof b, "Badges earned     %d", o.badges);
+            TS(b, x + 10, ly, UI_TEXT); ly += 14;
+            snprintf(b, sizeof b, "Upgrades bought   %d", o.nodes);
+            TS(b, x + 10, ly, UI_TEXT); ly += 14;
+            snprintf(b, sizeof b, "Best endless      %d", o.endBest);
+            TS(b, x + 10, ly, UI_TEXT); ly += 20;
+            ico_cur(CUR_SCRAP, x + 10, ly + 1);
+            TS(fmtn(o.scrap), x + 20, ly, UI_SCRAP);
+            ico_cur(CUR_SEAL, x + 80, ly + 1);
+            snprintf(b, sizeof b, "%d", o.seals);
+            TS(b, x + 90, ly, UI_SEAL);
+            ico_cur(CUR_STAR, x + 130, ly + 1);
+            snprintf(b, sizeof b, "%d", o.stars);
+            TS(b, x + 140, ly, UI_GOLD);
+            ly += 20;
+            int mins = (int)(o.secs / 60.0);
+            if (mins < 60) snprintf(b, sizeof b, "Played %dm", mins);
+            else snprintf(b, sizeof b, "Played %dh %02dm", mins / 60, mins % 60);
+            TS(b, x + 10, ly, UI_DIM);
+        } else {
+            TC("EMPTY", x + cw / 2, y + 100, UI_DIM);
+            TC("A fresh start.", x + cw / 2, y + 116, (Color){90, 104, 128, 255});
+        }
+        const char *pl = cur ? "CONTINUE" : o.used ? "LOAD" : "NEW GAME";
+        if (button(x + 10, y + ch - 50, cw - 20, 18, pl, 1, (Color){40, 110, 70, 255})) {
+            if (!cur) { save_switch(k); spr_refresh(); say(o.used ? "Save loaded" : "New game started"); }
+            scene = SC_LEVELS; selLevel = -1; selEnd = -1; levPage = 0;
+            return;
+        }
+        if (o.used) {
+            int armed = GetTime() - armT[k] < 3.0;
+            if (button(x + 10, y + ch - 26, cw - 20, 16, armed ? "CLICK AGAIN TO WIPE" : "WIPE SAVE", 1, armed ? (Color){170, 50, 44, 255} : (Color){90, 40, 44, 255})) {
+                if (!armed) armT[k] = GetTime();
+                else {
+                    armT[k] = -10;
+                    save_wipe(k);
+                    if (cur) { spr_refresh(); demo_start(); }
+                    snprintf(b, sizeof b, "Save %d wiped", k);
+                    say(b);
+                }
+            }
+        }
+    }
+    if (button(SW - 90, SH - 18, 82, 15, "BACK", 1, UI_PANEL2) || esc_pressed()) { scene = SC_TITLE; demo_start(); }
 }
 
 static const char *GLY_DMG[] = {"..a..", ".aaa.", "..a..", "..a..", ".aaa."};
@@ -2843,14 +2943,21 @@ static void hud_top(void) {
     for (int i = 0; i < L->nsurges; i++)
         if (L->t >= L->surges[i].t0) si = i;
     int sx = 164, px = sx + 66, pw = 74;
-    if (L->endless) {
+    char pb[24];
+    int pl = (int)ceilf(PREP_MAX - L->prep);
+    if (pl < 0) pl = 0;
+    snprintf(pb, sizeof pb, "PREPARE %d:%02d", pl / 60, pl % 60);
+    if (!L->started) {
+        TS(pb, sx, 3, pl <= 10 ? UI_BAD : UI_GOLD);
+        R(px + 12, 5, pw - 12, 6, UI_EDGE);
+        R(px + 13, 6, (int)((pw - 14) * clampf(1.f - L->prep / PREP_MAX, 0, 1)), 4, pl <= 10 ? UI_BAD : UI_GOLD);
+    } else if (L->endless) {
         Surge *s0 = &L->surges[0];
         float cs = L->eDone ? s0->t0 - L->eGap : 0, ce = s0->t0 + s0->dur;
-        if (!L->started) snprintf(b, sizeof b, "PREPARE");
-        else snprintf(b, sizeof b, "SURGE %d", L->eDone + 1);
+        snprintf(b, sizeof b, "SURGE %d", L->eDone + 1);
         TS(b, sx, 3, UI_SEAL);
         R(px, 5, pw, 6, UI_EDGE);
-        float prog = L->started ? clampf((L->t - cs) / (ce - cs), 0, 1) : 0;
+        float prog = clampf((L->t - cs) / (ce - cs), 0, 1);
         R(px + 1, 6, (int)((pw - 2) * prog), 4, UI_WATER);
         R(px + 1 + (int)((pw - 2) * (s0->t0 - cs) / (ce - cs)), 6, 1, 4, (Color){20, 40, 70, 255});
         if (in(sx, 0, px + pw - sx, 16)) {
@@ -2860,12 +2967,11 @@ static void hud_top(void) {
             tip(UI_DIM, "Best on this map: %d", SV.endBest[curEnd]);
         }
     } else {
-        if (!L->started) snprintf(b, sizeof b, "PREPARE");
-        else if (L->t > L->endT) snprintf(b, sizeof b, "RECEDING");
+        if (L->t > L->endT) snprintf(b, sizeof b, "RECEDING");
         else snprintf(b, sizeof b, "SURGE %d/%d", si + 1, L->nsurges);
         TS(b, sx, 3, L->t > L->endT ? UI_GOOD : UI_SEAL);
         R(px, 5, pw, 6, UI_EDGE);
-        float prog = L->started ? clampf(L->t / L->endT, 0, 1) : 0;
+        float prog = clampf(L->t / L->endT, 0, 1);
         R(px + 1, 6, (int)((pw - 2) * prog), 4, UI_WATER);
         for (int i = 0; i < L->nsurges; i++) R(px + 1 + (int)((pw - 2) * L->surges[i].t0 / L->endT), 6, 1, 4, (Color){20, 40, 70, 255});
     }
@@ -2920,6 +3026,15 @@ static void draw_tool_overlay_world(void) {
         } else DrawCircleLines((int)t->x, (int)t->y, t->range, (Color){255, 255, 255, 90});
         if (t->type == TT_SINGULARITY) DrawCircleLines((int)t->tx, (int)t->ty, t->s2, (Color){190, 130, 255, 140});
     }
+    if (tool == TOOL_TURRET && S->nbR > 0)
+        for (int k = 0; k < S->nsx; k++) {
+            float pulse = 0.75f + 0.25f * sinf(T * 4.f + k);
+            DrawCircle((int)S->sx[k], (int)S->sy[k], S->nbR, (Color){255, 60, 50, (unsigned char)(26 * pulse)});
+            for (int a = 0; a < 40; a += 2) {
+                float a0 = a * PI / 20 + T * 0.4f, a1 = a0 + PI / 40;
+                DrawLineEx((Vector2){S->sx[k] + cosf(a0) * S->nbR, S->sy[k] + sinf(a0) * S->nbR}, (Vector2){S->sx[k] + cosf(a1) * S->nbR, S->sy[k] + sinf(a1) * S->nbR}, 1, (Color){255, 90, 70, (unsigned char)(170 * pulse)});
+            }
+        }
     if (!inMap) return;
     if (tool == TOOL_TURRET) {
         int ok = turret_can_place(toolType, lx, ly);
@@ -2975,7 +3090,14 @@ static void tool_labels(void) {
     if (m) TS(m, mx + 10, my - 14, (Color){230, 240, 250, 220});
     if (tool == TOOL_NONE) {
         int wi = wall_at(lx, ly);
-        if (wi >= 0 && G.walls[wi].type != SO_ICE) {
+        if (wi >= 0 && G.walls[wi].dam) {
+            Wall *w = &G.walls[wi];
+            static const char *DN[3] = {"STONE DAM", "SANDBAG DIKE", "ICE DAM"};
+            tip(UI_TEXT, DN[w->style % 3]);
+            tip(w->hp < w->hpMax * 0.35f ? UI_BAD : UI_DIM, "Integrity %d%%", (int)ceilf(100 * w->hp / w->hpMax));
+            if (G.L.endless && w->brk >= G.L.eDone) tip(UI_GOLD, "Gives way around surge %d", w->brk + 1);
+            tip(UI_DIM, "When it breaks, the flood takes this shortcut.");
+        } else if (wi >= 0 && G.walls[wi].type != SO_ICE) {
             tip(UI_TEXT, G.walls[wi].type == SO_BARR ? (G.walls[wi].user ? "WOOD WALL" : "BARRICADE") : "STONE WALL");
             tip(UI_DIM, "HP %.0f / %.0f", G.walls[wi].hp, G.walls[wi].hpMax);
             if (G.walls[wi].type == SO_BARR) tip(UI_GOLD, G.walls[wi].user ? "Press Z to pick up and move" : "Press Z to remove");
@@ -3007,18 +3129,21 @@ static void turret_panel(void) {
     TS(b, x + 5, y + 23, UI_TEXT);
     int yy = y + 33;
     if (am) {
+        int bx = x + 76;
         if (t->rld > 0) {
             snprintf(b, sizeof b, "RELOAD %.1fs", t->rld);
             TS(b, x + 5, yy, UI_GOLD);
+            if (x + 5 + TW(b) + 5 > bx) bx = x + 5 + TW(b) + 5;
             float q = 1 - clampf(t->rld / t->rldMax, 0, 1);
-            R(x + 76, yy + 2, w - 81, 4, UI_EDGE);
-            R(x + 76, yy + 2, (int)((w - 81) * q), 4, UI_GOLD);
+            R(bx, yy + 2, x + w - 5 - bx, 4, UI_EDGE);
+            R(bx, yy + 2, (int)((x + w - 5 - bx) * q), 4, UI_GOLD);
         } else {
             snprintf(b, sizeof b, "AMMO %d/%d", (int)t->mag, (int)t->magMax);
             TS(b, x + 5, yy, UI_TEXT);
+            if (x + 5 + TW(b) + 5 > bx) bx = x + 5 + TW(b) + 5;
             float q = clampf(t->mag / t->magMax, 0, 1);
-            R(x + 76, yy + 2, w - 81, 4, UI_EDGE);
-            R(x + 76, yy + 2, (int)((w - 81) * q), 4, (Color){230, 200, 110, 255});
+            R(bx, yy + 2, x + w - 5 - bx, 4, UI_EDGE);
+            R(bx, yy + 2, (int)((x + w - 5 - bx) * q), 4, (Color){230, 200, 110, 255});
         }
         yy += 10;
     }
@@ -3196,7 +3321,7 @@ static void draw_results_endless(void) {
     int by = y + h - 24;
     if (button(x + 10, by, 66, 16, "RETRY", 1, UI_PANEL2) || IsKeyPressed(KEY_R)) { enter_endless(curEnd); return; }
     if (button(x + 80, by, 70, 16, "SKILLS", 1, UI_PANEL2)) { scene = SC_TREE; return; }
-    if (button(x + 154, by, 80, 16, "ENDLESS", 1, (Color){44, 80, 130, 255})) { scene = SC_ENDLESS; selEnd = -1; return; }
+    if (button(x + 154, by, 80, 16, "ENDLESS", 1, (Color){44, 80, 130, 255})) { scene = SC_LEVELS; levPage = (NLEVELS + 11) / 12; selEnd = -1; selLevel = -1; return; }
     uiUsed = 1;
 }
 
@@ -3378,6 +3503,7 @@ static void play_update(float dt) {
             break;
         }
     if (L->finished && !resultsDone) { resultsDone = 1; grant_rewards(); tool = TOOL_NONE; selTurret = -1; music_stinger(L->won || (L->endless && L->campHP > 0)); }
+    if (S->redraw) { S->redraw = 0; terrain_all(); }
     terrain_update();
     compose();
     shakeX = shakeY = 0;
@@ -3428,13 +3554,16 @@ static void scene_play(void) {
     hud_bottom();
     if (!L->finished && !pauseMenu && !helpOpen) turret_panel();
     if (!L->started && !helpOpen) {
-        const char *m = "Place turrets beside the river, then START FLOOD (Space)";
+        char m[96];
+        int pl = (int)ceilf(PREP_MAX - L->prep);
+        snprintf(m, sizeof m, "Place turrets, then START FLOOD (Space). It starts by itself in %d:%02d", pl / 60, pl % 60);
         int w = TW(m) + 12;
         panel(SW / 2 - w / 2, MAPY + 4, w, 14, (Color){20, 30, 48, 220});
         TC(m, SW / 2, MAPY + 7, UI_TEXT);
     }
     if (warnT > 0 && !L->finished) draw_flood_warning();
     else if (heldT > 0 && !L->finished) draw_held();
+
     if (paused && !pauseMenu && !L->finished) TC("PAUSED - Space to resume", SW / 2, MAPY + 6, UI_GOLD);
     if (L->finished) draw_results();
     else if (helpOpen) draw_help();
@@ -3650,7 +3779,7 @@ static void frame_draw(float dt) {
     if (scene == SC_TITLE) scene_title(dt);
     else if (scene == SC_LEVELS) scene_levels();
     else if (scene == SC_TREE) scene_tree();
-    else if (scene == SC_ENDLESS) scene_endless();
+    else if (scene == SC_SAVES) scene_saves();
     else scene_play();
     if (toastT > 0) {
         int w = TW(toast) + 14;
@@ -3685,6 +3814,7 @@ static int place_near(int type, int x, int y, float ang) {
 static void profile(int p);
 static void shots_new(void) {
     SV.dev = 1;
+    if (getenv("SHOTS_SPRAY")) goto spray_shots;
     SV.cur[0] = 4000; SV.cur[1] = 8; SV.cur[2] = 5;
     mx = my = -100;
     for (int k = 0; k < 30; k++) { T += 1 / 60.f; frameNo++; frame_draw(1 / 60.f); }
@@ -3697,8 +3827,12 @@ static void shots_new(void) {
     SV.dev = 0;
     for (int l = 0; l < NLEVELS; l++) SV.clr[l][0] = l < 11;
     SV.endBest[0] = 27; SV.endMs[0] = 3; SV.endBest[1] = 12; SV.endMs[1] = 1; SV.endBest[3] = 4;
-    scene = SC_ENDLESS; selEnd = -1;
+    scene = SC_LEVELS; levPage = (NLEVELS + 11) / 12; selEnd = -1;
     frame_draw(0); shot("53_endless_page");
+    save_write();
+    scene = SC_SAVES;
+    frame_draw(0); shot("53b_saves");
+    scene = SC_LEVELS;
     selEnd = 0;
     frame_draw(0); shot("54_endless_modal");
     selEnd = -1;
@@ -3727,7 +3861,32 @@ static void shots_new(void) {
     resultsDone = 0;
     for (int k = 0; k < 3; k++) frame_draw(1 / 60.f);
     shot("58_endless_results");
-    for (int l = 18; l < NLEVELS; l++) {
+    spray_shots:
+    for (int v = 0; v < 2; v++) {
+        profile(4);
+        enter_level(0, 0);
+        helpOpen = 0;
+        rng_seed(71 + v);
+        int ty[3] = {v ? TT_CRYO : TT_SCORCHER, v ? TT_CRYO : TT_SCORCHER, v ? TT_CRYO : TT_SCORCHER};
+        auto_place(ty, 3);
+        G.L.started = 1;
+        run_sim(G.L.surges[0].t0 + 12.f);
+        int f = -1, run = 0;
+        for (int guard = 0; guard < 2400; guard++) {
+            T += 1 / 60.f; frameNo++; game_update(1 / 60.f);
+            int ff = -1;
+            for (int i = 0; i < G.ntur; i++) if (G.tur[i].alive && G.tur[i].firing) { ff = i; break; }
+            if (ff >= 0 && ff == f) run++;
+            else { f = ff; run = 0; }
+            if (f >= 0 && run >= 12) break;
+        }
+        if (f >= 0) { camZ = 3; camX = G.tur[f].x + cosf(G.tur[f].ang) * 20; camY = G.tur[f].y + sinf(G.tur[f].ang) * 20; cam_clamp(); }
+        paused = 1; frame_draw(0); paused = 0;
+        shot(v ? "60_cryo_spray" : "60_scorcher_spray");
+        camZ = 1; camX = MW / 2.f; camY = MH / 2.f;
+    }
+    if (getenv("SHOTS_SPRAY")) return;
+    for (int l = 12; l < NLEVELS; l++) {
         profile(4);
         enter_level(l, 0);
         helpOpen = 0;
@@ -3744,8 +3903,69 @@ static void shots_new(void) {
     }
 }
 
+static void shots_dams(void) {
+    SV.dev = 1;
+    mx = my = -100;
+    static const int EI[4] = {0, 2, 3, 5};
+    for (int q = 0; q < 4; q++) {
+        profile(3);
+        enter_endless(EI[q]);
+        helpOpen = 0;
+        int types[] = {TT_SCORCHER, TT_REPEATER, TT_REPEATER, TT_ARC, TT_LANCE, TT_REPEATER, TT_HOWITZER, TT_SCORCHER};
+        rng_seed(31 + q);
+        auto_place(types, 8);
+        G.L.started = 1;
+        while (G.L.eDone < 2 && !G.L.finished) game_update(1 / 60.f);
+        for (int k = 0; k < 8; k++) { T += 1 / 60.f; frame_draw(1 / 60.f); }
+        paused = 1; frame_draw(0); paused = 0;
+        char nm[40];
+        snprintf(nm, sizeof nm, "61_end%d_a", q);
+        shot(nm);
+        int b0 = G.damBroke;
+        for (int g = 0; g < 60 * 600 && G.damBroke == b0 && !G.L.finished; g++) game_update(1 / 60.f);
+        run_sim(1.5f);
+        for (int k = 0; k < 8; k++) { T += 1 / 60.f; frame_draw(1 / 60.f); }
+        paused = 1; frame_draw(0); paused = 0;
+        snprintf(nm, sizeof nm, "61_end%d_b", q);
+        shot(nm);
+        run_sim(12.f);
+        for (int k = 0; k < 8; k++) { T += 1 / 60.f; frame_draw(1 / 60.f); }
+        paused = 1; frame_draw(0); paused = 0;
+        snprintf(nm, sizeof nm, "61_end%d_c", q);
+        shot(nm);
+    }
+}
+
+static void shots_ui(void) {
+    SV.dev = 1;
+    profile(4);
+    enter_level(19, 0);
+    helpOpen = 0;
+    tool = TOOL_TURRET; toolType = TT_REPEATER; toolBuild = 0;
+    G.L.prep = 25.f;
+    mx = 40; my = MAPY + 60;
+    for (int k = 0; k < 6; k++) { T += 1 / 60.f; frame_draw(1 / 60.f); }
+    shot("62_prep_ring");
+    tool = TOOL_NONE;
+    profile(3);
+    enter_endless(0);
+    helpOpen = 0;
+    int types[] = {TT_SCORCHER, TT_REPEATER, TT_REPEATER, TT_ARC, TT_LANCE, TT_REPEATER, TT_HOWITZER, TT_SCORCHER};
+    rng_seed(31);
+    auto_place(types, 8);
+    G.L.started = 1;
+    while (G.L.eDone < 5 && !G.L.finished) game_update(1 / 60.f);
+    mx = 420; my = MAPY + 104;
+    for (int k = 0; k < 6; k++) { T += 1 / 60.f; frame_draw(1 / 60.f); }
+    paused = 1; frame_draw(0); paused = 0;
+    shot("63_dam_tooltip");
+    mx = my = -100;
+}
+
 static void shots_run(void) {
+    if (getenv("SHOTS_UI")) { shots_ui(); return; }
     if (getenv("SHOTS_NEW")) { shots_new(); return; }
+    if (getenv("SHOTS_DAMS")) { shots_dams(); return; }
     SV.dev = 1;
     SV.cur[0] = 4000; SV.cur[1] = 8; SV.cur[2] = 5;
     for (int k = 0; k < 30; k++) { T += 1 / 60.f; frameNo++; frame_draw(1 / 60.f); }
@@ -4186,6 +4406,8 @@ static void bench(int lv, int mode, int prof, int verbose) {
         simT += now_s() - a;
         steps++;
         if (getenv("BENCH_EV") && steps % 600 == 0) { printf("    t=%.0f np=%d eDone=%d s0=(%.0f,%.0f) step %.2fms\n", G.L.t, S->np, G.L.eDone, G.L.surges[0].t0, G.L.surges[0].dur, simT / steps * 1000); fflush(stdout); }
+        static int lastDam = 0;
+        if (G.damBroke != lastDam) { if (getenv("BENCH_EV")) printf("    DAM BROKE (#%d) at t=%.0f surge %d\n", G.damBroke, G.L.t, G.L.eDone + 1); lastDam = G.damBroke; }
         if (G.L.endless && G.L.eDone != ed && getenv("BENCH_EV")) { printf("    surge %d done t=%.0f np=%d camp=%.0f%% next %d x %.0f step %.2fms\n", G.L.eDone, G.L.t, S->np, 100 * G.L.campHP / G.L.campHPMax, G.L.surges[0].drops, G.L.surges[0].hp, simT / steps * 1000); fflush(stdout); }
         if (S->np > maxp) maxp = S->np;
         if (verbose && steps % (60 * 5) == 0) {
@@ -4232,11 +4454,36 @@ int main(int argc, char **argv) {
         }
         return 0;
     }
+    if (argc >= 2 && !strcmp(argv[1], "--savetest")) {
+        sim_alloc(); tree_build();
+        save_read();
+        printf("slot %d scrap %.0f seals %.0f nile %d lv17 %d nodes", g_slot, SV.cur[0], SV.cur[1], SV.clr[LV_NILE][0], SV.clr[17][0]);
+        int nr = 0;
+        for (int i = 0; i < NNODES; i++) nr += NODES[i].rank;
+        printf(" %d vol %.2f\n", nr, SV.volMusic);
+        save_switch(2);
+        nr = 0;
+        for (int i = 0; i < NNODES; i++) nr += NODES[i].rank;
+        printf("after switch to 2: slot %d scrap %.0f nodes %d nile %d vol %.2f\n", g_slot, SV.cur[0], nr, SV.clr[LV_NILE][0], SV.volMusic);
+        SV.cur[0] = 123; SV.clr[0][0] = 1;
+        save_write();
+        save_switch(1);
+        nr = 0;
+        for (int i = 0; i < NNODES; i++) nr += NODES[i].rank;
+        printf("back to 1: slot %d scrap %.0f nodes %d nile %d\n", g_slot, SV.cur[0], nr, SV.clr[LV_NILE][0]);
+        SlotInfo o;
+        for (int k = 1; k <= 3; k++) { int u = save_peek(k, &o); printf("peek %d: used %d cleared %d furthest %d scrap %.0f nodes %d secs %.0f\n", k, u, o.cleared, o.furthest, o.scrap, o.nodes, o.secs); }
+        save_wipe(2);
+        printf("after wipe 2: used %d, current slot %d scrap %.0f\n", save_peek(2, &o), g_slot, SV.cur[0]);
+        save_wipe(1);
+        printf("after wipe 1 (current): used %d, slot %d scrap %.0f clr0 %d\n", save_peek(1, &o), g_slot, SV.cur[0], SV.clr[0][0]);
+        return 0;
+    }
     if (argc >= 3 && !strcmp(argv[1], "--mapdump")) {
         sim_alloc(); tree_build(); save_defaults();
         tcol = malloc(sizeof(uint32_t) * NPIX);
         LevelRun tmp;
-        for (int l = argc > 3 ? atoi(argv[3]) : 0; l < (argc > 4 ? atoi(argv[4]) + 1 : NLEVELS); l++) {
+        for (int l = argc > 3 ? atoi(argv[3]) : 0; l < (argc > 4 ? atoi(argv[4]) + 1 : NMAPS); l++) {
             level_generate(l, 0, &tmp);
             terrain_all();
             Image im = GenImageColor(MW, MH, BLACK);
