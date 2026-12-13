@@ -122,9 +122,10 @@ static const char *fmtn(double v) {
     return b[k];
 }
 
+static int curHov;
 static int button(int x, int y, int w, int h, const char *label, int enabled, Color base) {
     int hov = in(x, y, w, h);
-    if (hov) uiUsed = 1;
+    if (hov) { uiUsed = 1; if (enabled) curHov = 1; }
     Color f = !enabled ? (Color){38, 42, 54, 255} : hov ? (mdown ? LIT(base, -20) : LIT(base, 22)) : base;
     panel(x, y, w, h, f);
     TC(label, x + w / 2, y + (h - 9) / 2 + (hov && mdown ? 1 : 0), enabled ? UI_TEXT : UI_DIM);
@@ -1906,7 +1907,7 @@ static void menu_bg(void) {
 
 static int tab(int x, int y, int w, const char *label, int active) {
     int hov = in(x, y, w, 13);
-    if (hov) uiUsed = 1;
+    if (hov) { uiUsed = 1; curHov = 1; }
     Color f = active ? (Color){60, 96, 150, 255} : hov ? (Color){44, 62, 96, 255} : (Color){30, 42, 66, 255};
     panel(x, y, w, 13, f);
     TC(label, x + w / 2, y + 2, active ? UI_TEXT : UI_DIM);
@@ -1946,7 +1947,7 @@ static void scene_levels(void) {
         if (l >= NLEVELS) break;
         int c = i % 4, r = i / 4, x = gx + c * (cw + sp), y = gy + r * (ch + 6);
         int un = level_unlocked(l), hov = in(x, y, cw, ch) && selLevel < 0;
-        if (hov) uiUsed = 1;
+        if (hov) { uiUsed = 1; if (un) curHov = 1; }
         panel(x, y, cw, ch, hov && un ? (Color){44, 62, 96, 255} : UI_PANEL);
         char nm[48];
         snprintf(nm, sizeof nm, "%d  %s", l + 1, LEVELS[l].name);
@@ -2267,7 +2268,7 @@ static void scene_tree(void) {
         if (sx < -20 || sy < 0 || sx > SW + 20 || sy > SH + 20) continue;
         int r = NODES[i].shape == 1 ? (NODES[i].eff == 0 ? 12 : 10) : NODES[i].shape == 3 ? 14 : 7;
         int hov = my > 16 && my < SH - 18 && abs(mx - sx) <= r && abs(my - sy) <= r;
-        if (hov) hovN = i;
+        if (hov) { hovN = i; curHov = 1; }
         draw_node(i, sx, sy, hov);
     }
     for (int i = 0; i < NNODES; i++) {
@@ -2595,6 +2596,7 @@ static void hud_bottom(void) {
         T1(hk, x + 23, y + 1, (Color){120, 140, 170, 255});
         if (hov) {
             uiUsed = 1;
+            curHov = 1;
             int pb = sel ? toolBuild : (ST.t[t].buildOwned[SV.buildSel[t]] ? SV.buildSel[t] : 0);
             turret_card_panel(t, pb, card_x(t) - 40, BAR_Y - 3, 1);
             if (un) {
@@ -2621,6 +2623,7 @@ static void hud_bottom(void) {
         T1("F", x + 23, y + 1, (Color){120, 140, 170, 255});
         if (hov) {
             uiUsed = 1;
+            curHov = 1;
             tip(UI_TEXT, "REINFORCE BANK");
             tip(UI_DIM, "Click two points along a bank to stone-line it.");
             tip(UI_DIM, "Reinforced land barely erodes. It can't block water.");
@@ -2645,6 +2648,7 @@ static void hud_bottom(void) {
         T1("G", x + 23, y + 1, (Color){120, 140, 170, 255});
         if (hov) {
             uiUsed = 1;
+            curHov = 1;
             tip(UI_TEXT, "WOOD WALL");
             if (un) {
                 tip(UI_DIM, "Click two points to block or steer the flood.");
@@ -2679,6 +2683,7 @@ static void hud_bottom(void) {
         T1(AK[a], x + 23, y + 1, (Color){120, 140, 170, 255});
         if (hov) {
             uiUsed = 1;
+            curHov = 1;
             tip(UI_SEAL, "%s", AB_NAME[a]);
             tip(UI_DIM, "%s", AB_DESC[a]);
             if (!un) tip(UI_DIM, "Locked (skill tree)");
@@ -3285,36 +3290,154 @@ static void shot(const char *name) {
     UnloadImage(im);
 }
 
-static const char *CUR_SPR[16] = {
-    "X..........", "XX.........", "XHX........", "XHWX.......", "XHWWX......", "XHWWWX.....", "XHWWWWX....", "XHWWWWWX...",
-    "XHWWWWWWX..", "XHWWWWWWWX.", "XHWWWXXXXXX", "XHWXWWX....", "XHX.XWWX...", "XX..XWWX...", "X....XWWX..", ".....XXXX..",
+static const char *CS_ARROW[13] = {
+    "O.........", "OO........", "OWO.......", "OWWO......", "OWWWO.....", "OWWWWO....", "OWWWWWO...",
+    "OWWWWWWO..", "OWWWWWWWO.", "OWWWOOOOOO", "OWWO......", "OWO.......", "OO........",
 };
-static float curClickT;
+static const char *CS_HAND[14] = {
+    "....OO........", "...OWWO.......", "...OWWO.......", "...OWWOOO.....", "...OWWOWWOO...", ".OOOWWOWWOWO..",
+    "OWWOWWWWWWWWO.", "OWWWOWWWWWWWO.", ".OWWWWWWWWWWO.", "..OWWWWWWWWWO.", "...OWWWWWWWO..", "...OBBBBBBBO..",
+    "....OBBBBBO...", "....OOOOOOO...",
+};
+static const char *CS_GRAB[11] = {
+    "...OOOOOOO..", "..OWWOWWOWO.", ".OOWWOWWOWWO", "OWOWWWWWWWWO", "OWWWWWWWWWWO", "OWWWWWWWWWWO",
+    ".OWWWWWWWWO.", ".OWWWWWWWWO.", "..OBBBBBBO..", "..OBBBBBBO..", "...OOOOOO...",
+};
+static int curState = -1;
+static float curClickT, curCastT, curPopT, curTrX[8], curTrY[8], curTrT[8];
+static int curCastAb, curTrN;
+static Color curCastCol;
+
+static void cur_spr(const char *const *spr, int rows, int x, int y, int water) {
+    for (int yy = 0; yy < rows; yy++)
+        for (int xx = 0; spr[yy][xx]; xx++)
+            if (spr[yy][xx] != '.') R(x + xx + 1, y + yy + 1, 1, 1, (Color){0, 0, 0, 90});
+    for (int yy = 0; yy < rows; yy++)
+        for (int xx = 0; spr[yy][xx]; xx++) {
+            char ch = spr[yy][xx];
+            if (ch == '.') continue;
+            Color c = ch == 'O' ? (Color){10, 12, 22, 255} : ch == 'B' ? (Color){70, 140, 220, 255} : (Color){236, 244, 255, 255};
+            if (water && ch == 'W') {
+                float wl = 7.2f + sinf(T * 3.1f + xx * 0.9f) * 0.7f;
+                if (yy > wl) c = (Color){70, 140, 220, 255};
+                else if (yy > wl - 1) c = (Color){150, 206, 250, 255};
+            }
+            R(x + xx, y + yy, 1, 1, c);
+        }
+}
+
+static void cur_brackets(int x, int y, float r, float rot, Color c) {
+    for (int k = 0; k < 4; k++) {
+        float a = rot + k * PI / 2, ca = cosf(a), sa = sinf(a);
+        float px = x + ca * r, py = y + sa * r;
+        Vector2 p0 = {px - sa * 3, py + ca * 3}, p1 = {px, py}, p2 = {px + sa * 3, py - ca * 3};
+        p0.x -= ca * 2; p0.y -= sa * 2; p2.x -= ca * 2; p2.y -= sa * 2;
+        DrawLineEx((Vector2){p0.x + 1, p0.y + 1}, (Vector2){p1.x + 1, p1.y + 1}, 2, (Color){0, 0, 0, 120});
+        DrawLineEx((Vector2){p1.x + 1, p1.y + 1}, (Vector2){p2.x + 1, p2.y + 1}, 2, (Color){0, 0, 0, 120});
+        DrawLineEx(p0, p1, 1, c);
+        DrawLineEx(p1, p2, 1, c);
+    }
+}
 
 static void draw_cursor(float dt) {
     if (mx < 0 || my < 0 || mx >= SW || my >= SH) return;
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) curClickT = 0.28f;
+    static const Color ABC[4] = {{255, 150, 60, 255}, {150, 226, 255, 255}, {255, 240, 140, 255}, {110, 180, 255, 255}};
+    int inMap = scene == SC_PLAY && my >= MAPY && my < BAR_Y;
+    int st = 0;
+    if (scene == SC_PLAY && !G.L.finished && !pauseMenu) {
+        if (tool == TOOL_ABIL) st = 5;
+        else if (tool == TOOL_TURRET && carryHP >= 0) st = 2;
+        else if (tool == TOOL_TURRET) st = 3;
+        else if (tool == TOOL_AIM) st = 4;
+        else if (tool == TOOL_WALL || tool == TOOL_WOOD) st = 6;
+    }
+    if (!st && (curHov || (scene == SC_PLAY && tool == TOOL_NONE && inMap && !G.L.finished && !pauseMenu && turret_at(lastWX, lastWY) >= 0))) st = 1;
+    if (st != curState) { if (st == 1 || st == 2) curPopT = 0.22f; curState = st; }
+    int press = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
+    if (press) curClickT = 0.35f;
+    if (press && st == 5 && inMap && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { curCastT = 0.45f; curCastAb = abSel; curCastCol = ABC[abSel & 3]; }
+    if (curCastT > 0) {
+        float k = curCastT / 0.45f, r = 4 + (1 - k) * 22;
+        DrawCircleLines(mx, my, r, CA(curCastCol, k));
+        DrawCircleLines(mx, my, r * 0.6f, CA(curCastCol, k * 0.6f));
+        for (int i = 0; i < 8; i++) {
+            float a = i * PI / 4 + 0.3f;
+            DrawLineEx((Vector2){mx + cosf(a) * r * 0.7f, my + sinf(a) * r * 0.7f}, (Vector2){mx + cosf(a) * r, my + sinf(a) * r}, 1, CA(curCastCol, k));
+        }
+        curCastT -= dt;
+    }
     if (curClickT > 0) {
-        float k = curClickT / 0.28f;
-        DrawCircleLines(mx, my, 3.f + (1.f - k) * 9.f, (Color){255, 220, 90, (unsigned char)(220 * k)});
+        float k = curClickT / 0.35f;
+        DrawCircleLines(mx, my, 2.f + (1.f - k) * 8.f, (Color){150, 206, 250, (unsigned char)(200 * k)});
+        if (k < 0.7f) DrawCircleLines(mx, my, 1.f + (0.7f - k) * 8.f, (Color){236, 244, 255, (unsigned char)(160 * k)});
         curClickT -= dt;
     }
-    float pulse = 0.5f + 0.5f * sinf(T * 5.f);
-    DrawCircleLines(mx, my, 4.5f + pulse, (Color){255, 230, 120, (unsigned char)(70 + 50 * pulse)});
-    for (int y = 0; y < 16; y++)
-        for (int x = 0; CUR_SPR[y][x]; x++)
-            if (CUR_SPR[y][x] != '.') R(mx + x + 1, my + y + 1, 1, 1, (Color){0, 0, 0, 110});
-    for (int y = 0; y < 16; y++)
-        for (int x = 0; CUR_SPR[y][x]; x++) {
-            char ch = CUR_SPR[y][x];
-            if (ch == '.') continue;
-            Color c = ch == 'X' ? (Color){12, 14, 24, 255} : ch == 'H' ? (Color){255, 250, 225, 255} : (Color){255, 206, 64, 255};
-            R(mx + x, my + y, 1, 1, c);
+    int down = curClickT > 0.27f ? 1 : 0;
+    if (st == 2) {
+        float mvx = GetMouseDelta().x, mvy = GetMouseDelta().y;
+        if (fabsf(mvx) + fabsf(mvy) > 2.f && curTrN < 8) { curTrX[curTrN] = (float)mx; curTrY[curTrN] = (float)my; curTrT[curTrN] = 0.4f; curTrN++; }
+    }
+    for (int i = 0; i < curTrN; i++) {
+        curTrT[i] -= dt;
+        if (curTrT[i] <= 0) { curTrX[i] = curTrX[curTrN - 1]; curTrY[i] = curTrY[curTrN - 1]; curTrT[i] = curTrT[curTrN - 1]; curTrN--; i--; continue; }
+        R((int)curTrX[i], (int)(curTrY[i] + (0.4f - curTrT[i]) * 10), 1, 2, (Color){110, 180, 250, (unsigned char)(curTrT[i] / 0.4f * 220)});
+    }
+    if (curPopT > 0) {
+        float k = curPopT / 0.22f, r = 6 + (1 - k) * 5;
+        for (int i = 0; i < 4; i++) {
+            float a = i * PI / 2 + PI / 4;
+            R(mx + (int)(cosf(a) * r), my + (int)(sinf(a) * r), 1, 1, (Color){236, 244, 255, (unsigned char)(255 * k)});
         }
+        curPopT -= dt;
+    }
+    switch (st) {
+    case 1: {
+        int bob = (int)lroundf(sinf(T * 7.f) * 1.f);
+        cur_spr(CS_HAND, 14, mx - 4 + down, my + bob + down, 0);
+        break;
+    }
+    case 2: {
+        int sway = (int)lroundf(sinf(T * 5.f) * 1.f);
+        cur_spr(CS_GRAB, 11, mx - 6 + sway, my - 5 + down, 0);
+        break;
+    }
+    case 4: {
+        float rot = T * 1.5f;
+        DrawCircleLines(mx + 1, my + 1, 5, (Color){0, 0, 0, 110});
+        DrawCircleLines(mx, my, 5, (Color){236, 244, 255, 230});
+        for (int k = 0; k < 4; k++) {
+            float a = rot + k * PI / 2;
+            DrawLineEx((Vector2){mx + cosf(a) * 6.5f, my + sinf(a) * 6.5f}, (Vector2){mx + cosf(a) * 9.f, my + sinf(a) * 9.f}, 1, (Color){150, 206, 250, 255});
+        }
+        R(mx, my, 1, 1, (Color){255, 255, 255, 255});
+        break;
+    }
+    case 5: {
+        Color c = ABC[abSel & 3];
+        float pulse = 0.5f + 0.5f * sinf(T * 6.f);
+        cur_brackets(mx, my, 7.f + pulse * 1.5f - down, T * 1.2f, c);
+        DrawCircleLines(mx, my, 2.5f + pulse, CA(c, 0.6f));
+        R(mx, my, 1, 1, (Color){255, 255, 255, 255});
+        break;
+    }
+    default:
+        cur_spr(CS_ARROW, 13, mx + down, my + down, 1);
+        if (st == 3 || st == 6) {
+            Color bc = st == 3 ? (Color){90, 210, 120, 255} : (Color){214, 150, 80, 255};
+            float pulse = 0.5f + 0.5f * sinf(T * 6.f);
+            int bx = mx + 8 + down, by = my + 10 + down;
+            R(bx - 1, by - 3, 7, 7, (Color){10, 12, 22, 255});
+            R(bx, by - 2, 5, 5, LIT(bc, (int)(pulse * 30)));
+            if (st == 3) { R(bx + 2, by - 1, 1, 3, (Color){236, 244, 255, 255}); R(bx + 1, by, 3, 1, (Color){236, 244, 255, 255}); }
+            else { R(bx, by, 5, 1, (Color){10, 12, 22, 200}); R(bx + 2, by - 2, 1, 2, (Color){10, 12, 22, 200}); R(bx + 1, by + 1, 1, 2, (Color){10, 12, 22, 200}); R(bx + 3, by + 1, 1, 2, (Color){10, 12, 22, 200}); }
+        }
+        break;
+    }
 }
 
 static void frame_draw(float dt) {
     uiUsed = 0;
+    curHov = 0;
     escUsed = 0;
     if (scene == SC_TITLE) title_update(dt);
     else if (scene == SC_PLAY) play_update(dt);
@@ -3662,6 +3785,30 @@ static void shots_run(void) {
     camZ = 2; camX = 304; camY = 226; cam_clamp();
     paused = 1; frame_draw(0); paused = 0;
     shot("45_all_builds");
+    {
+        int tid = -1;
+        for (int i = 0; i < G.ntur; i++) if (G.tur[i].alive) { tid = i; break; }
+        const char *cn[7] = {"46_cur_arrow", "46_cur_hand", "46_cur_grab", "46_cur_build", "46_cur_aim", "46_cur_abil", "46_cur_wall"};
+        for (int st = 0; st < 7; st++) {
+            tool = TOOL_NONE; carryHP = -1;
+            float wx = 120, wy = 80;
+            if (st == 1 && tid >= 0) { wx = G.tur[tid].x; wy = G.tur[tid].y; }
+            if (st == 2) { tool = TOOL_TURRET; toolType = 0; carryHP = 0.5f; }
+            if (st == 3) { tool = TOOL_TURRET; toolType = 0; }
+            if (st == 4) tool = TOOL_AIM;
+            if (st == 5) { tool = TOOL_ABIL; abSel = 2; }
+            if (st == 6) tool = TOOL_WALL;
+            camZ = 2; camX = 304; camY = 226; cam_clamp();
+            float vw = MW / camZ, vh = MH / camZ;
+            mx = (int)((wx - (camX - vw / 2)) * camZ); my = (int)((wy - (camY - vh / 2)) * camZ) + MAPY;
+            if (st != 1) { mx = 200; my = 120; }
+            lastWX = (int)wx; lastWY = (int)wy;
+            T += 0.3f;
+            paused = 1; frame_draw(1 / 60.f); paused = 0;
+            shot(cn[st]);
+        }
+        tool = TOOL_NONE; carryHP = -1; mx = my = -100;
+    }
     for (int sk = 0; sk < 2; sk++) {
         enter_level(0, 0);
         helpOpen = 0;
