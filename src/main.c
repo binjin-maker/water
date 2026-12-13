@@ -2624,7 +2624,8 @@ static Game *pvGame, *pvHold;
 static RenderTexture2D pvRT;
 static Texture2D pvTex;
 static uint32_t *pvTc, *pvBuf;
-static int pvReqT = -1, pvReqB, pvCurT = -1, pvCurB = -1, pvReady, pvAng[MAXTUR], pvAngHold[MAXTUR];
+static int pvReqT = -1, pvReqB, pvCurT = -1, pvCurB = -1, pvReady, pvMapT = -1, pvAng[MAXTUR], pvAngHold[MAXTUR];
+static PvSpot pvSpot;
 static float pvDps, pvKps, pvLps, pvSig;
 static double pvD0, pvK0, pvA0;
 
@@ -2675,22 +2676,18 @@ static void pv_frame(float dt) {
     memcpy(pvAngHold, angIdx, sizeof angIdx);
     memcpy(angIdx, pvAng, sizeof angIdx);
     g_sfxMute = 1;
-    if (!pvReady) {
-        preview_begin();
+    if (!pvReady || t != pvMapT) {
+        preview_begin(t, &pvSpot);
         pv_terrain(1);
-        for (int i = 0; i < 160; i++) game_update(1 / 60.f);
-        pvReady = 1; pvCurT = -1;
+        for (int i = 0; i < 150; i++) game_update(1 / 60.f);
+        pvReady = 1; pvCurT = -1; pvMapT = t;
     }
     Turret q;
     turret_calc(t, b, &q);
     float sig = q.dmg * 1.3f + q.rate * 7.1f + q.range * 0.37f + q.s1 * 3.3f + q.s2 * 5.9f + q.s3 * 11.f + q.magMax * 0.17f + q.rldMax * 2.3f;
     if (t != pvCurT || b != pvCurB || fabsf(sig - pvSig) > 1e-3f) {
-        const float PX = 50, PY = 12, RY = 31;
-        float aim = atan2f(RY - PY, 30 - PX);
-        if (t == TT_LANCE) aim = atan2f(RY - PY, 8 - PX);
-        if (t == TT_GUST) aim = atan2f(RY - PY, 18 - PX);
         if (pvCurT >= 0) pv_terrain(0);
-        preview_turret(t, b, (int)PX, (int)PY, aim, PX + 4, RY);
+        preview_turret(t, b, (int)pvSpot.x, (int)pvSpot.y, pvSpot.aim, pvSpot.tx, pvSpot.ty);
         pvCurT = t; pvCurB = b; pvSig = sig;
         pvDps = pvKps = pvLps = 0;
         pvD0 = S->dealt; pvK0 = S->killed; pvA0 = S->absorbed;
@@ -4066,7 +4063,29 @@ static void shots_ui(void) {
     mx = my = -100;
 }
 
+static void shots_pv(void) {
+    SV.dev = 1;
+    profile(4);
+    enter_level(0, 0);
+    helpOpen = 0;
+    Image grid = GenImageColor(PVW * 3 + 8, PVH * 3 + 8, BLACK);
+    for (int t = 0; t < TT_COUNT; t++) {
+        for (int k = 0; k < 220; k++) { pvReqT = t; pvReqB = 0; T += 1 / 60.f; pv_frame(1 / 60.f); }
+        Image im = LoadImageFromTexture(pvRT.texture);
+        ImageFlipVertical(&im);
+        ImageDraw(&grid, im, (Rectangle){0, 0, PVW, PVH}, (Rectangle){(float)((t % 3) * (PVW + 4)), (float)((t / 3) * (PVH + 4)), PVW, PVH}, WHITE);
+        UnloadImage(im);
+    }
+    char pth[400];
+    snprintf(pth, sizeof pth, "%s/70_previews.png", shotDir);
+    ImageResizeNN(&grid, grid.width * 3, grid.height * 3);
+    ExportImage(grid, pth);
+    UnloadImage(grid);
+    pvReqT = -1;
+}
+
 static void shots_run(void) {
+    if (getenv("SHOTS_PV")) { shots_pv(); return; }
     if (getenv("SHOTS_UI")) { shots_ui(); return; }
     if (getenv("SHOTS_AIM")) { shots_aim(); return; }
     if (getenv("SHOTS_NEW")) { shots_new(); return; }

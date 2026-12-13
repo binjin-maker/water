@@ -1775,7 +1775,7 @@ void combat_update(float dt) {
     if (G.campHitT > 0) G.campHitT -= dt;
 }
 
-void preview_begin(void) {
+void preview_begin(int type, PvSpot *sp) {
     S->dealt = 0;
     memset(S->mud, 0, sizeof S->mud);
     memset(S->reinf, 0, sizeof S->reinf);
@@ -1783,7 +1783,7 @@ void preview_begin(void) {
     for (int i = 0; i < MAXTUR; i++) G.tur[i].alive = 0;
     for (int i = 0; i < MAXWALLS; i++) G.walls[i].alive = 0;
     G.ntur = G.nwalls = 0;
-    level_generate_preview(&G.L);
+    level_generate_preview(&G.L, type, sp);
     G.npel = G.nsh = G.nln = G.nfx = G.nrg = G.nst = G.nfz = 0;
     G.backwashT = 0; G.secondWindUsed = 1;
     G.shake = G.flash = G.campHitT = 0;

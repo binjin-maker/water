@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #define GAME_NAME "FLOODLINE"
-#define GAME_VERSION "1.3.0"
+#define GAME_VERSION "1.3.1"
 #define REPO_RAW "https://raw.githubusercontent.com/binjin-maker/water/main/"
 #define EXE_ASSET "FloodlineTD.ex_"
 
@@ -308,8 +308,9 @@ Sim *sim_new(void);
 void sim_refresh_grid(void);
 #define PVW 108
 #define PVH 46
-void level_generate_preview(LevelRun *L);
-void preview_begin(void);
+typedef struct { float x, y, aim, tx, ty; } PvSpot;
+void level_generate_preview(LevelRun *L, int type, PvSpot *sp);
+void preview_begin(int type, PvSpot *sp);
 void preview_turret(int type, int build, int x, int y, float aim, float tx, float ty);
 int node_build(int i);
 extern const uint32_t TIER_RGBA[6];

@@ -1037,30 +1037,119 @@ static void nile_harden(void) {
         }
 }
 
-void level_generate_preview(LevelRun *L) {
+void level_generate_preview(LevelRun *L, int type, PvSpot *sp) {
     memset(L, 0, sizeof *L);
     L->hpMult = 1; L->dropMult = 1; L->turretHPMult = 1;
-    gseed = 4321;
-    rng_seed(9191u);
-    S->theme = THEME_MEADOW;
+    gseed = 4321 + type * 17;
+    rng_seed(9191u + (uint32_t)type * 7u);
+    static const int TH[TT_COUNT] = {THEME_MEADOW, THEME_LAVA, THEME_MARSH, THEME_LAVA, THEME_SAND, THEME_CANYON, THEME_MARSH, THEME_SNOW, THEME_MEADOW};
+    static const int BASE[6] = {MAT_GRASS, MAT_SAND, MAT_DIRT, MAT_GRASS, MAT_BASALT, MAT_SNOW};
+    int th = TH[type];
+    S->theme = th;
     S->erosionMult = 0.f;
     S->speedMult = 1.f;
     S->meltHP = 0;
     S->nbR = 0;
-    g_fill(MAT_GRASS);
-    PP p[] = {{-14, 31, 13}, {28, 32, 14}, {62, 30, 14}, {104, 31, 13}};
-    g_path(p, 4, 1.2f);
-    add_src(L, 3, 31, 6, 1, 0);
-    add_camp(L, PVW - 7, 31, 6);
+    g_fill(BASE[th]);
+    if (th == THEME_MARSH || th == THEME_CANYON)
+        for (int y = 0; y < PVH; y++)
+            for (int x = 0; x < PVW; x++)
+                if (fbm(x * 0.09f, y * 0.09f, gseed + 5) > 0.6f) S->mat[y * MW + x] = th == THEME_MARSH ? MAT_DIRT : MAT_GRASS;
+    float cx = PVW - 7, cy = 31;
+    sp->x = 50; sp->y = 12; sp->aim = atan2f(31 - 12.f, 30 - 50.f); sp->tx = 54; sp->ty = 31;
+    switch (type) {
+    case TT_SCORCHER: {
+        PP p[] = {{-14, 14, 11}, {28, 14, 11}, {42, 33, 11}, {66, 33, 11}, {80, 14, 11}, {116, 14, 11}};
+        g_path(p, 6, 1.f);
+        add_src(L, 3, 14, 6, 1, 0);
+        cx = PVW - 7; cy = 14;
+        sp->x = 54; sp->y = 16; sp->aim = PI / 2;
+        break;
+    }
+    case TT_ARC: {
+        PP p[] = {{-14, 30, 10}, {36, 30, 10}, {72, 30, 10}, {116, 30, 10}};
+        g_path(p, 4, 1.f);
+        g_disk(54, 30, 13, MAT_BED, 2);
+        add_src(L, 3, 30, 6, 1, 0);
+        sp->x = 54; sp->y = 9; sp->aim = PI / 2;
+        break;
+    }
+    case TT_LANCE: {
+        PP c[] = {{-14, 15, 8}, {82, 15, 8}};
+        PP d[] = {{82, 15, 8}, {84, 34, 9}, {116, 38, 9}};
+        g_path(c, 2, 0.5f); g_path(d, 3, 1.f);
+        for (int x = 0; x < 80; x++)
+            for (int k = 0; k < 2; k++) {
+                int y0 = k ? 20 : 9;
+                for (int y = y0; y < y0 + 2; y++) if (S->land[y * MW + x]) g_setland(x, y, MAT_ROCK);
+            }
+        add_src(L, 3, 15, 4, 1, 0);
+        cx = PVW - 7; cy = 38;
+        sp->x = 97; sp->y = 14; sp->aim = PI;
+        break;
+    }
+    case TT_GUST: {
+        PP p[] = {{-14, 31, 12}, {40, 32, 12}, {80, 30, 12}, {116, 31, 12}};
+        g_path(p, 4, 1.f);
+        add_src(L, 3, 31, 6, 1, 0);
+        sp->x = 84; sp->y = 13; sp->aim = atan2f(31 - 13.f, 48 - 84.f);
+        break;
+    }
+    case TT_HOWITZER: {
+        PP p[] = {{-14, 30, 9}, {46, 30, 10}, {104, 30, 9}};
+        g_path(p, 3, 1.f);
+        g_disk(66, 28, 15, MAT_BED, 2);
+        add_src(L, 3, 30, 6, 1, 0);
+        sp->x = 16; sp->y = 12; sp->aim = 0;
+        break;
+    }
+    case TT_SINGULARITY: {
+        PP a[] = {{-14, 10, 9}, {30, 12, 9}, {60, 26, 10}};
+        PP b[] = {{-14, 40, 9}, {30, 38, 9}, {60, 26, 10}};
+        PP o[] = {{60, 26, 11}, {116, 26, 11}};
+        g_path(a, 3, 1.f); g_path(b, 3, 1.f); g_path(o, 2, 1.f);
+        add_src(L, 3, 10, 5, 1, 0.1f);
+        add_src(L, 3, 40, 5, 1, -0.1f);
+        cx = PVW - 7; cy = 26;
+        sp->x = 30; sp->y = 25; sp->aim = 0; sp->tx = 62; sp->ty = 26;
+        break;
+    }
+    case TT_CRYO: {
+        for (int x = -14; x < 116; x++) {
+            float w = x < 50 ? 26.f : x < 70 ? 26.f - (x - 50) * 0.95f : 7.f;
+            PP q[2] = {{(float)x, 30, w}, {(float)x + 1, 30, w}};
+            g_path(q, 2, 0.6f);
+        }
+        add_src(L, 3, 30, 8, 1, 0);
+        sp->x = 76; sp->y = 12; sp->aim = PI / 2;
+        break;
+    }
+    case TT_SEED: {
+        PP p[] = {{-14, 31, 18}, {30, 32, 18}, {64, 30, 18}, {116, 31, 17}};
+        g_path(p, 4, 1.2f);
+        add_src(L, 3, 31, 7, 1, 0);
+        sp->x = 50; sp->y = 10; sp->aim = PI / 2;
+        break;
+    }
+    default: {
+        PP p[] = {{-14, 31, 13}, {28, 32, 14}, {62, 30, 14}, {104, 31, 13}};
+        g_path(p, 4, 1.2f);
+        add_src(L, 3, 31, 6, 1, 0);
+        break;
+    }
+    }
+    add_camp(L, cx, cy, 6);
     for (int y = 0; y < MH; y++)
         for (int x = 0; x < MW; x++)
             if (x >= PVW || y >= PVH) { int q = y * MW + x; S->mat[q] = MAT_ROCK; S->land[q] = 1; }
-    g_beach(MAT_SAND, 1);
+    if (th == THEME_MEADOW) g_beach(MAT_SAND, 1);
+    else if (th == THEME_MARSH || th == THEME_CANYON) g_beach(MAT_DIRT, 1);
     g_finish(L);
     rng_seed(5150u);
     g_decorate(S->theme, 2200);
     Surge *s = &L->surges[0];
-    s->dur = 1e5f; s->t0 = -s->dur * 0.5f; s->drops = (int)(55.f * 2.f * s->dur / PI); s->hp = 60.f; s->type = PT_WATER; s->srcMask = 0;
+    s->dur = 1e5f; s->t0 = -s->dur * 0.5f; s->drops = (int)(55.f * 2.f * s->dur / PI); s->hp = type == TT_LANCE ? 150.f : 60.f;
+    s->type = type == TT_LANCE ? PT_LAVA : PT_WATER; s->srcMask = 0;
     L->nsurges = 1;
     L->campHPMax = L->campHP = 1e9f;
     L->endT = s->t0 + s->dur;
