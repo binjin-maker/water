@@ -3054,35 +3054,37 @@ static void draw_tool_overlay_world(void) {
         sprTint = ok ? WHITE : (Color){255, 120, 110, 255};
         draw_turret(toolType, toolBuild, (float)lx, (float)ly, -PI / 4, T * 3, 0.8f, 0, 1);
         sprTint = WHITE;
-        if (TT_AIMED[toolType] == 0) DrawCircleLines(lx, ly, ST.t[toolType].range, ok ? (Color){255, 255, 255, 110} : (Color){255, 90, 90, 110});
+        Turret pv;
+        turret_calc(toolType, toolBuild, &pv);
+        if (TT_AIMED[toolType] == 0 || (toolType == TT_GUST && pv.s3 > 0)) DrawCircleLines(lx, ly, pv.range, ok ? (Color){255, 255, 255, 110} : (Color){255, 90, 90, 110});
     } else if (tool == TOOL_AIM) {
-        float px, py, rng;
-        int type;
-        if (aimTurret >= 0) { Turret *t = &G.tur[aimTurret]; px = t->x; py = t->y; type = t->type; rng = t->range; }
-        else { px = pendX + 0.f; py = pendY + 0.f; type = toolType; rng = ST.t[toolType].range; if (type == TT_GUST && toolBuild == 2) rng *= 2; }
-        float a = atan2f(ly - py, lx - px);
+        Turret pv;
+        float px, py;
+        if (aimTurret >= 0) { pv = G.tur[aimTurret]; px = pv.x; py = pv.y; }
+        else { turret_calc(toolType, toolBuild, &pv); px = pendX + 0.f; py = pendY + 0.f; }
+        int type = pv.type;
+        float rng = pv.range, a = atan2f(ly - py, lx - px);
         if (aimTurret < 0) draw_turret(type, toolBuild, px, py, a, T * 3, 0.8f, 0, 1);
         if (!TT_AIMED[type]) {
-            Turret tmp;
-            memset(&tmp, 0, sizeof tmp);
-            tmp.type = type;
-            tmp.s1 = aimTurret >= 0 ? G.tur[aimTurret].s1 : ST.t[type].s1;
             if (aim_is_point(type)) {
                 float d = fminf(sqrtf(sq(lx - px) + sq(ly - py)), rng);
                 DrawCircleLines((int)px, (int)py, rng, (Color){255, 255, 255, 70});
-                DrawCircleLines((int)(px + cosf(a) * d), (int)(py + sinf(a) * d), aim_focus_of(&tmp), (Color){255, 190, 90, 220});
+                DrawCircleLines((int)(px + cosf(a) * d), (int)(py + sinf(a) * d), aim_focus_of(&pv), (Color){255, 190, 90, 220});
             } else {
-                float h = aim_cone_of(&tmp);
+                float h = aim_cone_of(&pv);
                 for (int s2 = -1; s2 <= 1; s2 += 2) DrawLineEx((Vector2){px, py}, (Vector2){px + cosf(a + s2 * h) * rng, py + sinf(a + s2 * h) * rng}, 1, (Color){255, 190, 90, 210});
             }
         } else if (type == TT_LANCE) DrawLineEx((Vector2){px, py}, (Vector2){px + cosf(a) * rng, py + sinf(a) * rng}, 1, (Color){255, 80, 80, 210});
         else if (type == TT_GUST) {
-            float h = ST.t[TT_GUST].s1 * (toolBuild == 2 ? 0.6f : 1) * PI / 180;
-            for (int s = -1; s <= 1; s += 2) DrawLineEx((Vector2){px, py}, (Vector2){px + cosf(a + s * h) * rng, py + sinf(a + s * h) * rng}, 1, (Color){255, 255, 255, 170});
+            if (pv.s3 > 0) DrawCircleLines((int)px, (int)py, rng, (Color){255, 255, 255, 170});
+            else {
+                float h = pv.s1 * PI / 180;
+                for (int s = -1; s <= 1; s += 2) DrawLineEx((Vector2){px, py}, (Vector2){px + cosf(a + s * h) * rng, py + sinf(a + s * h) * rng}, 1, (Color){255, 255, 255, 170});
+            }
         } else if (type == TT_SINGULARITY) {
             float d = fminf(sqrtf(sq(lx - px) + sq(ly - py)), rng);
             DrawCircleLines((int)px, (int)py, rng, (Color){255, 255, 255, 60});
-            DrawCircleLines((int)(px + cosf(a) * d), (int)(py + sinf(a) * d), ST.t[TT_SINGULARITY].s2 * (toolBuild == 1 ? 1.5f : 1), (Color){190, 130, 255, 200});
+            DrawCircleLines((int)(px + cosf(a) * d), (int)(py + sinf(a) * d), pv.s2, (Color){190, 130, 255, 200});
         }
     } else if (tool == TOOL_WALL || tool == TOOL_WOOD || (tool == TOOL_ABIL && abSel == AB_ICEDAM)) {
         float mxl = tool == TOOL_WALL ? 40 : tool == TOOL_WOOD ? 32 : 70 * ST.a[AB_ICEDAM].radius;
@@ -4026,6 +4028,15 @@ static void shots_aim(void) {
     paused = 1; frame_draw(0); paused = 0;
     shot("66_aim_preview");
     tool = TOOL_NONE; aimTurret = -1;
+    profile(5);
+    for (int b = 0; b < 3; b += 2) {
+        tool = TOOL_TURRET; toolType = TT_CRYO; toolBuild = b;
+        mx = 400; my = MAPY + 230;
+        for (int k = 0; k < 3; k++) { T += 1 / 60.f; frame_draw(1 / 60.f); }
+        paused = 1; frame_draw(0); paused = 0;
+        shot(b ? "67_cryo_jet_range" : "67_cryo_base_range");
+    }
+    tool = TOOL_NONE;
     mx = my = -100;
 }
 
