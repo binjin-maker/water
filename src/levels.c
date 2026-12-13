@@ -1042,7 +1042,7 @@ void level_generate_preview(LevelRun *L, int type, PvSpot *sp) {
     L->hpMult = 1; L->dropMult = 1; L->turretHPMult = 1;
     gseed = 4321 + type * 17;
     rng_seed(9191u + (uint32_t)type * 7u);
-    static const int TH[TT_COUNT] = {THEME_MEADOW, THEME_LAVA, THEME_MARSH, THEME_LAVA, THEME_SAND, THEME_CANYON, THEME_MARSH, THEME_SNOW, THEME_MEADOW};
+    static const int TH[TT_COUNT] = {THEME_MEADOW, THEME_MEADOW, THEME_MARSH, THEME_LAVA, THEME_SAND, THEME_CANYON, THEME_MARSH, THEME_SNOW, THEME_MEADOW};
     static const int BASE[6] = {MAT_GRASS, MAT_SAND, MAT_DIRT, MAT_GRASS, MAT_BASALT, MAT_SNOW};
     int th = TH[type];
     S->theme = th;
