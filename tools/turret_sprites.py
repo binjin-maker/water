@@ -168,7 +168,7 @@ def capsule(c, fill, hi, lo, x0, x1, half):
 def mk_repeater(build, fr):
     c = blank()
     legs(c, BLG, BLT)
-    coffin(c, BR, BH, BD, 2, 13, 4)
+    coffin(c, BR, BH, BD, 2, 11 if build == 1 else 13, 5 if build == 2 else 4)
     rect(c, 5, C - 2, 10, C + 2, BD)
     rect(c, 6, C - 1, 9, C + 1, RD)
     P(c, 6, C - 1, RH)
@@ -184,16 +184,27 @@ def mk_repeater(build, fr):
             P(c, 14, y - 0 if y != C else y, ST)
         rect(c, 12, C - 2, 13, C + 2, SD)
     elif build == 1:
-        rect(c, 12, C - 3, 13, C + 3, SD)
-        for i, y in enumerate((C - 2, C - 1, C + 1, C + 2)):
-            line(c, 14, y, 17, y, ST if (i + fr) % 2 else SD)
-        P(c, 18, C - 2, SK); P(c, 18, C + 2, SK)
-        rect(c, 14, C, 17, C, SK)
+        rect(c, 2, C + 4, 7, C + 7, SD)
+        rect(c, 2, C + 4, 7, C + 4, ST)
+        rect(c, 3, C + 6, 6, C + 6, SK)
+        for x in range(8, 12):
+            P(c, x, C + 3 + (x + fr) % 2, BH if (x + fr) % 2 else BD)
+        rect(c, 10, C - 3, 12, C + 3, SD)
+        rect(c, 10, C - 3, 12, C - 3, ST)
+        rect(c, 10, C + 3, 12, C + 3, SK)
+        for i, y in enumerate((C - 2, C - 1, C, C + 1, C + 2)):
+            line(c, 13, y, 17, y, ST if (i + fr) % 2 else SD)
+        rect(c, 18, C - 2, 18, C + 2, SK)
+        rect(c, 15, C - 3, 15, C + 3, SK)
     else:
-        for x in range(12, 17):
-            h = 1 + (x - 12) // 2
-            for y in range(C - h, C + h + 1):
-                P(c, x, y, SD)
+        for x in range(4, 11, 2):
+            P(c, x, C - 4, RD); P(c, x + 1, C - 4, BH)
+            P(c, x, C + 4, RD); P(c, x + 1, C + 4, BH)
+        rect(c, 12, C - 1, 14, C + 1, SD)
+        rect(c, 12, C - 1, 14, C - 1, ST)
+        for x in range(15, 18):
+            h = x - 13
+            rect(c, x, C - h, x, C + h, SD)
             P(c, x, C - h, ST)
         rect(c, 17, C - 3, 17, C + 3, SK)
     outline(c)
@@ -202,62 +213,103 @@ def mk_repeater(build, fr):
 def mk_scorcher(build, fr):
     c = blank()
     legs(c)
-    coffin(c, NV, NH, ND, 2, 14, 4 if build != 1 else 5)
-    x0, x1 = 4, 12
-    h = 2 if build != 1 else 3
-    rect(c, x0 - 1, C - h - 1, x1 + 1, C + h + 1, GL)
-    ramp = [F1, F2, F3, F4, F5] if build != 2 else [RDK, RD, F2, F3, F4]
-    rnd = random.Random(fr * 31 + build)
-    for x in range(x0, x1 + 1):
-        k = (x - x0) / (x1 - x0)
-        for y in range(C - h, C + h + 1):
-            edge = abs(y - C) / (h + 0.5)
-            v = k * 4.2 - edge * 1.6 + rnd.uniform(-0.6, 0.6)
-            i = max(0, min(4, int(v)))
-            P(c, x, y, ramp[i])
-    rect(c, 15, C - 1, 16, C + 1, ST)
-    P(c, 16, C, SK)
-    P(c, 17, C, F4 if fr % 2 == 0 else F3)
-    if build == 1:
-        P(c, 17, C - 1, F3); P(c, 17, C + 1, F3)
+    if build == 2:
+        coffin(c, NV, NH, ND, 6, 15, 3)
+        disk(c, 4.5, C + 0.5, 3.9, RDK)
+        disk(c, 4.2, C + 0.2, 3.0, RD)
+        disk(c, 3.6, C - 0.4, 1.2, RH)
+        rect(c, 4, C - 4, 4, C + 4, SD)
+        rect(c, 8, C - 1, 12, C + 1, GL)
+        ramp = [RDK, RD, F1, F2, F3]
+        rnd = random.Random(fr * 31 + 7)
+        for x in range(8, 13):
+            for y in range(C - 1, C + 2):
+                P(c, x, y, ramp[max(0, min(4, int((x - 8) * 0.9 + rnd.uniform(-0.6, 0.6))))])
+        rect(c, 14, C, 17, C, ST)
+        P(c, 14, C + 1, SD); P(c, 15, C + 1, SD)
+        P(c, 18, C, F3 if fr % 2 == 0 else F2)
+        P(c, 16, C + 1 + fr % 2, F1)
+    else:
+        coffin(c, NV, NH, ND, 2, 14, 5 if build == 1 else 4)
+        x0, x1 = 4, 12
+        h = 3 if build == 1 else 2
+        rect(c, x0 - 1, C - h - 1, x1 + 1, C + h + 1, GL)
+        ramp = [F1, F2, F3, F4, F5]
+        rnd = random.Random(fr * 31 + build)
+        for x in range(x0, x1 + 1):
+            k = (x - x0) / (x1 - x0)
+            for y in range(C - h, C + h + 1):
+                edge = abs(y - C) / (h + 0.5)
+                v = k * 4.2 - edge * 1.6 + rnd.uniform(-0.6, 0.6)
+                i = max(0, min(4, int(v)))
+                P(c, x, y, ramp[i])
+        if build == 1:
+            for y in (C - 2, C + 2):
+                rect(c, 15, y - 1, 16, y, ST)
+                P(c, 16, y, SK)
+                P(c, 17, y, F4 if (fr + y) % 2 == 0 else F3)
+            for x in (4, 6, 8, 10, 12):
+                P(c, x, C - 6, ST); P(c, x, C + 6, SD)
+                P(c, x, C - 7, SD); P(c, x, C + 7, SD)
+        else:
+            rect(c, 15, C - 1, 16, C + 1, ST)
+            P(c, 16, C, SK)
+            P(c, 17, C, F4 if fr % 2 == 0 else F3)
     outline(c)
     return c
 
 def mk_arc(build, fr):
     c = blank()
-    disk(c, C + 0.5, C + 0.5, 8.2, NV)
-    ring(c, C + 0.5, C + 0.5, 7.2, 8.3, NH)
-    ring(c, C + 0.5, C + 0.5, 7.2, 8.3, ND)
+    R0 = 7.2 if build == 1 else 8.2
+    disk(c, C + 0.5, C + 0.5, R0, NV)
     for y in range(N):
         for x in range(N):
             d = math.hypot(x + 0.5 - C - 0.5, y + 0.5 - C - 0.5)
             a = math.atan2(y + 0.5 - C - 0.5, x + 0.5 - C - 0.5)
-            if 7.0 <= d <= 8.3:
+            if R0 - 1.2 <= d <= R0 + 0.1:
                 P(c, x, y, NH if math.sin(a) < -0.2 else ND if math.sin(a) > 0.4 else NV)
+    Ri = R0 - 2.0
     for y in range(N):
         for x in range(N):
             d = math.hypot(x + 0.5 - C - 0.5, y + 0.5 - C - 0.5)
-            if d <= 6.2:
+            if d <= Ri:
                 band = int(d * 1.15) % 2
                 P(c, x, y, CU if band == 0 else CUD)
-                if d < 6.2 and int(d * 1.15) % 2 == 0 and (x + y) % 5 == 0:
+                if band == 0 and (x + y) % 5 == 0:
                     P(c, x, y, CUH)
-    arms = 3 if build == 0 else 5 if build == 1 else 3
-    colA = EB if build != 2 else EY
+    if build == 1:
+        for k in range(4):
+            a = math.pi / 4 + k * math.pi / 2
+            for t in range(5):
+                r = R0 - 1.0 + t * 0.75
+                x, y = int(C + 0.5 + math.cos(a) * r), int(C + 0.5 + math.sin(a) * r)
+                P(c, x, y, ST if t < 3 else (EW if (fr + k + t) % 2 else EB))
+                if t < 3:
+                    P(c, x + (1 if math.cos(a) > 0 else -1), y, SD)
+        ring(c, C + 0.5, C + 0.5, R0 + 0.6, R0 + 1.2, EB) if fr % 2 == 0 else None
+    if build == 2:
+        for k in range(6):
+            a = k * math.pi / 3 + math.pi / 6
+            x, y = int(C + 0.5 + math.cos(a) * 6.9), int(C + 0.5 + math.sin(a) * 6.9)
+            rect(c, x - 1, y - 1, x, y, YL if (k + fr) % 2 else EY)
+            P(c, x - 1, y - 1, EY)
+        ring(c, C + 0.5, C + 0.5, 3.4, 4.2, EY)
+    arms = 5 if build == 1 else 3
+    colA = EY if build == 2 else EB
     colB = EW
     rnd = random.Random(fr * 17 + build * 5)
     base = fr * (2 * math.pi / arms) / 4
+    reach = 3 if build == 2 else int(Ri) + 1
     for i in range(arms):
         a = base + i * 2 * math.pi / arms
         px, py = C + 0.5, C + 0.5
-        for s in range(1, 7):
-            r = s
+        for s2 in range(1, reach + 1):
             j = rnd.uniform(-0.45, 0.45)
-            x = C + 0.5 + math.cos(a + j * 0.5) * r
-            y = C + 0.5 + math.sin(a + j * 0.5) * r
+            x = C + 0.5 + math.cos(a + j * 0.5) * s2
+            y = C + 0.5 + math.sin(a + j * 0.5) * s2
             line(c, int(px), int(py), int(x), int(y), colA)
             px, py = x, y
-    disk(c, C + 0.5, C + 0.5, 1.9, colB)
+    disk(c, C + 0.5, C + 0.5, 2.6 if build == 2 else 1.9, colB)
     P(c, C, C, colA)
     outline(c)
     return c
@@ -265,44 +317,98 @@ def mk_arc(build, fr):
 def mk_lance(build, fr):
     c = blank()
     legs(c)
-    coffin(c, NV, NH, ND, 2, 15, 4)
     zz = RD if build != 2 else PK
-    lens = RD if build != 2 else PK
-    lensh = RW if build != 2 else PKH
-    rect(c, 3, C - 2, 11, C + 2, GL)
-    ys = [C - 1, C + 1]
-    for i, x in enumerate(range(3, 12)):
-        y = ys[(i + fr) % 2]
-        P(c, x, y, zz)
-        if i % 2:
-            P(c, x, C, zz)
     if build == 1:
+        coffin(c, NV, NH, ND, 2, 12, 4)
+        rect(c, 3, C - 2, 10, C + 2, GL)
+        ys = [C - 1, C + 1]
+        for i, x in enumerate(range(3, 11)):
+            P(c, x, ys[(i + fr) % 2], zz)
+            if i % 2:
+                P(c, x, C, zz)
+        for x in range(11, 18):
+            h = int((17 - x) * 0.75) + 1
+            rect(c, x, C - h, x, C + h, WB2)
+            P(c, x, C - h, EW)
+            P(c, x, C + h, WB)
+        line(c, 12, C - 3, 16, C, EW)
+        P(c, 13 + fr % 3, C, EW)
         for y in (C - 3, C, C + 3):
-            rect(c, 13, y - 1, 14, y + 1, lens)
-            P(c, 13, y - 1, lensh)
+            P(c, 18 if y == C else 17, y, RH)
+    elif build == 2:
+        coffin(c, NV, NH, ND, 2, 11, 4)
+        rect(c, 3, C - 2, 9, C + 2, GL)
+        ys = [C - 1, C + 1]
+        for i, x in enumerate(range(3, 10)):
+            P(c, x, ys[(i + fr) % 2], zz)
+            if i % 2:
+                P(c, x, C, zz)
+        for y in (C - 3, C + 3):
+            rect(c, 10, y, 18, y, SD)
+            rect(c, 10, y - 1 if y < C else y + 1, 17, y - 1 if y < C else y + 1, ST)
+        for x in range(11, 18):
+            P(c, x, C + ((x + fr) % 3) - 1, PKH if (x + fr) % 2 else PK)
+            P(c, x, C, PK)
     else:
-        disk(c, 14.0, C + 0.5, 2.7, lens)
-        P(c, 13, C - 1, lensh)
-        P(c, 14, C - 1, lensh if fr % 2 == 0 else lens)
-        P(c, 16, C, RH if build != 2 else PKH)
+        coffin(c, NV, NH, ND, 2, 15, 4)
+        rect(c, 3, C - 2, 11, C + 2, GL)
+        ys = [C - 1, C + 1]
+        for i, x in enumerate(range(3, 12)):
+            P(c, x, ys[(i + fr) % 2], zz)
+            if i % 2:
+                P(c, x, C, zz)
+        disk(c, 14.0, C + 0.5, 2.7, RD)
+        P(c, 13, C - 1, RW)
+        P(c, 14, C - 1, RW if fr % 2 == 0 else RD)
+        P(c, 16, C, RH)
     outline(c)
     return c
+
+def fan(c, cx, cy, r, fr, blades, col1, col2):
+    for y in range(N):
+        for x in range(N):
+            dx, dy = x + 0.5 - cx, y + 0.5 - cy
+            d = math.hypot(dx, dy)
+            if d > r:
+                continue
+            a = math.atan2(dy, dx) - fr * math.pi / (2 * blades) - d * 0.35
+            if math.cos(a * blades) > 0.35:
+                P(c, x, y, col1 if d < r * 0.65 else col2)
+            else:
+                P(c, x, y, GL)
+    P(c, int(cx), int(cy), ST)
 
 def mk_gust(build, fr):
     c = blank()
     legs(c)
-    capsule(c, NV, NH, ND, 2, 16, 5)
-    rect(c, 4, C - 3, 14, C + 3, GL)
     if build == 1:
+        disk(c, C + 0.5, C + 0.5, 7.8, NV)
+        ring(c, C + 0.5, C + 0.5, 6.8, 7.9, NH)
         for y in range(N):
             for x in range(N):
-                dx, dy = x + 0.5 - C - 0.5, y + 0.5 - C - 0.5
-                d = math.hypot(dx, dy)
-                a = math.atan2(dy, dx) + fr * math.pi / 4
-                if 1.0 < d < 3.4 and math.sin(a * 2 + d * 1.4) > 0.2:
-                    P(c, x, y, WB if d < 2.4 else WB2)
-        P(c, C, C, WB3)
+                d = math.hypot(x + 0.5 - C - 0.5, y + 0.5 - C - 0.5)
+                if 6.8 <= d <= 7.9 and y > C + 2:
+                    P(c, x, y, ND)
+        fan(c, C + 0.5, C + 0.5, 6.2, fr, 4, WB, WB2)
+        rect(c, 16, C - 2, 17, C + 2, SD)
+        rect(c, 17, C - 1, 17, C + 1, WB3)
+    elif build == 2:
+        capsule(c, NV, NH, ND, 2, 12, 7)
+        fan(c, 6.5, C - 2.0, 3.1, fr, 3, WB, WB2)
+        fan(c, 6.5, C + 3.0, 3.1, fr + 2, 3, WB, WB2)
+        for x in range(12, 18):
+            h = 3 + (x - 12) // 2 + (1 if x >= 16 else 0)
+            rect(c, x, C - h, x, C + h, SD)
+            rect(c, x, C - h + 1, x, C + h - 1, GL)
+            P(c, x, C - h, ST)
+        for k in range(2):
+            x0 = 13 + k * 2 + (fr % 2)
+            for i in range(3):
+                P(c, x0 + i - 1, C - 2 + i, WB3)
+                P(c, x0 + i - 1, C + 2 - i, WB3)
     else:
+        capsule(c, NV, NH, ND, 2, 16, 5)
+        rect(c, 4, C - 3, 14, C + 3, GL)
         for y in range(N):
             for x in range(4, 8):
                 dx, dy = x + 0.5 - 6, y + 0.5 - C - 0.5
@@ -310,8 +416,7 @@ def mk_gust(build, fr):
                 a = math.atan2(dy, dx) + fr * math.pi / 2
                 if d < 2.6 and math.sin(a + d * 2.2) > 0:
                     P(c, x, y, WB)
-        n = 3 if build == 2 else 2
-        for k in range(n):
+        for k in range(2):
             x0 = 9 + k * 2 + (fr % 2)
             for i in range(3):
                 P(c, x0 + i - 1, C - 2 + i, WB if k % 2 == 0 else WB3)
@@ -323,30 +428,56 @@ def mk_howitzer(build, fr):
     c = blank()
     legs(c)
     big = build == 2
-    rb = 6.2 if big else 5.6
+    rb = 6.4 if big else 5.6
     disk(c, C + 0.5, C + 0.5, rb, MD)
     disk(c, C + 0.2, C + 0.2, rb - 0.9, MB)
     for y in range(N):
         for x in range(N):
             if c[y][x] == MB and (x + 0.5 - C) + (y + 0.5 - C) < -rb * 0.95:
                 c[y][x] = MH
+    if big:
+        for y0 in (C - 7, C + 6):
+            rect(c, 4, y0, 13, y0 + 1, MD)
+            rect(c, 4, y0, 13, y0, MH)
+            P(c, 6, y0 + 1, SK); P(c, 11, y0 + 1, SK)
+    if build == 1:
+        x1 = (15, 13, 12, 10)[fr]
+        rect(c, 5, C - 3, x1, C + 3, MD)
+        rect(c, 5, C - 3, x1, C - 3, MH)
+        rect(c, 5, C - 3, 5, C + 3, SD)
+        if fr == 3:
+            rect(c, 9, C - 3, 15, C + 3, SD)
+            rect(c, 9, C - 3, 15, C - 3, ST)
+            for yy in (C - 2, C + 1):
+                for xx in (10, 12, 14):
+                    P(c, xx, yy, BK); P(c, xx, yy + 1, BK)
+        else:
+            rect(c, x1 + 1, C - 3, x1 + 1, C + 3, SD)
+            for yy in (C - 2, C, C + 2):
+                P(c, x1 + 1, yy, BK)
+            for yy in (C - 2, C, C + 2):
+                rect(c, 7, yy, x1 - 1, yy, MB)
+        outline(c)
+        return c
     h = 2 if big else 1
     x1 = (16, 14, 13, 10)[fr]
     rect(c, 6, C - h, x1, C + h, ST)
     rect(c, 6, C + h, x1, C + h, SD)
     rect(c, 6, C - h, 6, C + h, SD)
+    if big:
+        rect(c, 7, C - h, min(x1, 9), C - h, SK)
     if fr == 3:
-        r = 2.8 if big else 2.4
+        r = 3.0 if big else 2.4
         cx, cy = x1 + r, C + 0.5
         disk(c, cx, cy, r + 0.5, SD)
         disk(c, cx - 0.3, cy - 0.3, r, ST)
         disk(c, cx, cy, r - 1.0, BK)
     else:
-        m = h + 1
+        m = h + 1 + (1 if big else 0)
         rect(c, x1 + 1, C - m, x1 + 1, C + m, SD)
         rect(c, x1 + 1, C - m, x1 + 1, C - m, ST)
-        if build == 1:
-            P(c, x1 + 1, C - 1, MO); P(c, x1 + 1, C + 1, MO)
+        if big:
+            rect(c, x1 + 2, C - m + 1, x1 + 2, C + m - 1, SK)
     outline(c)
     return c
 
@@ -355,24 +486,61 @@ def mk_void(build, fr):
     legs(c)
     disk(c, C + 0.5, C + 0.5, 6.6, ND)
     ring(c, C + 0.5, C + 0.5, 5.6, 6.7, NH)
-    rr = 5.2 if build == 1 else 4.6
+    if build == 2:
+        disk(c, C + 0.5, C + 0.5, 5.0, PD)
+        ring(c, C + 0.5, C + 0.5, 2.6, 4.4, PH if fr % 2 else PU)
+        ring(c, C + 0.5, C + 0.5, 3.3, 3.9, PW)
+        disk(c, C + 0.5, C + 0.5, 1.9, BK)
+        for t in range(2, 9):
+            k = PW if t < 5 else PH
+            if (t + fr) % 3 == 0:
+                k = PU
+            P(c, C, C - t, k); P(c, C, C + t, k)
+            if t < 6:
+                P(c, C + 1, C - t, PH); P(c, C + 1, C + t, PH)
+        P(c, C, C, PW)
+        outline(c)
+        return c
+    rr = 5.6 if build == 1 else 4.6
     disk(c, C + 0.5, C + 0.5, rr, PD)
     ring(c, C + 0.5, C + 0.5, rr - 1.2, rr, PU)
-    disk(c, C + 0.5, C + 0.5, 2.6, BK)
+    disk(c, C + 0.5, C + 0.5, 3.4 if build == 1 else 2.6, BK)
     for k in range(3):
         a = fr * math.pi / 6 + k * 2 * math.pi / 3
         for t in range(3):
-            d = 2.8 + t * 0.7
+            d = (3.6 if build == 1 else 2.8) + t * 0.7
             x = C + 0.5 + math.cos(a + t * 0.5) * d
             y = C + 0.5 + math.sin(a + t * 0.5) * d
             P(c, int(x), int(y), PH if t < 2 else PU)
-    P(c, C, C, PW if build == 2 else BK)
+    if build == 1:
+        for k in range(4):
+            a = math.pi / 4 + k * math.pi / 2
+            for t in range(3):
+                r = 6.2 + t * 0.9
+                P(c, int(C + 0.5 + math.cos(a) * r), int(C + 0.5 + math.sin(a) * r), ST if t else (PW if (fr + k) % 2 else PH))
+            rr2 = 8.6
+            P(c, int(C + 0.5 + math.cos(a) * rr2), int(C + 0.5 + math.sin(a) * rr2), SD)
+    P(c, C, C, BK)
     outline(c)
     return c
 
 def mk_cryo(build, fr):
     c = blank()
     legs(c)
+    if build == 2:
+        capsule(c, NV, NH, ND, 2, 13, 4)
+        for (cx, cy) in ((6.0, C - 1.6), (6.0, C + 2.6)):
+            disk(c, cx, cy, 2.6, NH)
+            disk(c, cx, cy, 1.9, WB2)
+            P(c, int(cx) - 1, int(cy) - 1, WB3)
+            P(c, int(cx), int(cy), EW if fr % 2 else WB)
+        rect(c, 10, C - 1, 14, C + 1, ST)
+        rect(c, 10, C + 1, 14, C + 1, SD)
+        rect(c, 15, C, 17, C, ST)
+        P(c, 18, C, EW if fr % 2 else EB)
+        P(c, 12, C - 2, SD); P(c, 12, C + 2, SD)
+        outline(c)
+        return c
     capsule(c, NV, NH, ND, 2, 15, 5)
     r = 4.4 if build == 1 else 3.6
     cx, cy = C + 0.5 - 1, C + 0.5
@@ -384,21 +552,18 @@ def mk_cryo(build, fr):
         for t in (-2.2, -1.2, 1.2, 2.2):
             P(c, int(math.floor(cx + math.cos(a) * t)), int(math.floor(cy + math.sin(a) * t)), WB3)
     P(c, int(cx), int(cy), EW)
-    if build == 2:
-        rect(c, 13, C - 1, 15, C + 1, ST)
-        rect(c, 13, C + 1, 15, C + 1, SD)
-        rect(c, 16, C, 17, C, ST)
-        P(c, 18, C, EW if fr % 2 else EB)
-    elif build == 1:
+    if build == 1:
         rect(c, 13, C - 1, 15, C + 1, ST)
         rect(c, 13, C + 1, 15, C + 1, SD)
         rect(c, 16, C - 2, 16, C + 2, ST)
         rect(c, 17, C - 3, 17, C + 3, SD)
         rect(c, 17, C - 2, 17, C + 2, WB3)
         P(c, 17, C, EW if fr % 2 else EB)
-        for yy in (C - 4, C + 4):
-            P(c, 12, yy, WB3)
-            P(c, 13, yy, WB)
+        for (x0, y0, dx, dy) in ((4, C - 5, -1, -1), (7, C - 6, 0, -1), (10, C - 5, 1, -1), (4, C + 5, -1, 1), (7, C + 6, 0, 1), (10, C + 5, 1, 1), (2, C, -1, 0)):
+            P(c, x0, y0, WB3)
+            P(c, x0 + dx, y0 + dy, EW)
+            if dx == 0 or dy == 0:
+                P(c, x0 + 2 * dx, y0 + 2 * dy, WB)
     else:
         rect(c, 13, C - 1, 16, C + 1, ST)
         rect(c, 13, C + 1, 16, C + 1, SD)
@@ -419,19 +584,31 @@ def mk_seed(build, fr):
         P(c, x0, y, NM)
     rect(c, 4, C - 5, 13, C - 5, NH)
     rect(c, 4, C + 5, 13, C + 5, ND)
-    rect(c, 4, C - 3, 10, C + 3, YLD)
-    rect(c, 4, C - 3, 10, C - 3, YL)
-    rect(c, 4, C - 3, 4, C + 3, YL)
-    rect(c, 5, C - 2, 9, C + 2, SED)
-    for y in range(C - 2, C + 3):
-        for x in range(5, 10):
-            if (x * 7 + y * 13 + fr * 5) % 5 < 2:
-                P(c, x, y, SE)
+    if build == 2:
+        disk(c, 7.5, C + 0.5, 4.3, RDK)
+        disk(c, 7.3, C + 0.3, 3.6, RD)
+        for (x, y) in ((6, C - 2), (9, C - 1), (7, C + 1), (5, C + 1), (9, C + 2), (7, C - 3)):
+            P(c, x, y, RW)
+        P(c, 6, C - 1, RH)
+    else:
+        rect(c, 4, C - 3, 10, C + 3, YLD)
+        rect(c, 4, C - 3, 10, C - 3, YL)
+        rect(c, 4, C - 3, 4, C + 3, YL)
+        rect(c, 5, C - 2, 9, C + 2, SED)
+        for y in range(C - 2, C + 3):
+            for x in range(5, 10):
+                if (x * 7 + y * 13 + fr * 5) % 5 < 2:
+                    P(c, x, y, SE)
     if build == 1:
         s2 = fr % 2
-        for (x, y, k) in ((6, C - 1, MSH), (7, C - 2 + s2, MS), (8, C, MSH), (6, C + 2, MS), (9, C + 1 - s2, MS)):
+        for (x, y, k) in ((6, C - 1, MSH), (8, C, MSH), (6, C + 2, MS), (9, C + 1 - s2, MS)):
             P(c, x, y, k)
-        P(c, 7, C - 4, MSH); P(c, 8, C - 4, MS); P(c, 5, C + 4, MS); P(c, 12, C - 5, MS); P(c, 13, C + 4, MSH)
+        for (x, y, k) in ((5, C - 4, MS), (6, C - 5, MSH), (6, C - 6, MSH), (7, C - 7, MS), (5, C - 6, MS), (8, C - 6, MSH),
+                          (8, C + 4, MS), (9, C + 5, MSH), (9, C + 6, MS), (10, C + 7, MSH), (2, C - 1, MS), (1, C - 2, MSH),
+                          (12, C - 5, MS), (13, C - 6, MSH), (3, C + 4, MSH)):
+            P(c, x, y, k)
+        P(c, 7, C - 8 + s2, YL); P(c, 6, C - 8 + s2, PK)
+        P(c, 10, C + 8 - s2, PKH)
     if build == 2:
         rect(c, 11, C - 1, 14, C + 1, ST)
         rect(c, 11, C + 1, 14, C + 1, SD)
@@ -439,7 +616,7 @@ def mk_seed(build, fr):
         rect(c, 16, C - 3, 17, C + 3, ST)
         rect(c, 16, C + 2, 17, C + 3, SD)
         rect(c, 17, C - 2, 17, C + 2, BK)
-        P(c, 17, C - 1 + fr % 3, GN)
+        P(c, 17, C - 1 + fr % 3, RW)
     else:
         for y0 in (C - 2, C + 1):
             rect(c, 11, y0, 17, y0, ST)
@@ -447,6 +624,9 @@ def mk_seed(build, fr):
             P(c, 17, y0, SD); P(c, 17, y0 + 1, BK)
         rect(c, 11, C, 15, C, SK)
         rect(c, 11, C - 2, 11, C + 2, SD)
+        if build == 1:
+            for x in (12, 14, 16):
+                P(c, x, C - 2 + (x // 2) % 2 * 3, MSH)
     outline(c)
     return c
 

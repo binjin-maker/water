@@ -2661,11 +2661,18 @@ static void hud_bottom(void) {
         panel(x, y, 29, 27, sel ? (Color){60, 96, 150, 255} : hov ? (Color){44, 60, 92, 255} : (Color){30, 42, 64, 255});
         if (un) {
             draw_ability_icon(a, x + 9, y + 4, rdy ? 1 : 0.4f);
-            if (G.abCharges[a] < ST.a[a].charges && G.abCd[a] > 0) {
+            if (G.abCharges[a] <= 0 && G.abCd[a] > 0) {
                 char b[16];
                 snprintf(b, sizeof b, "%.0f", ceilf(G.abCd[a]));
                 TS(b, x + 15 - TW(b) / 2, y + 17, UI_DIM);
-            } else TS("RDY", x + 15 - TW("RDY") / 2, y + 17, G.L.started ? UI_GOOD : UI_DIM);
+            } else {
+                TS("RDY", x + 15 - TW("RDY") / 2, y + 17, G.L.started ? UI_GOOD : UI_DIM);
+                if (G.abCharges[a] < ST.a[a].charges && G.abCd[a] > 0) {
+                    float fr = 1.f - clampf(G.abCd[a] / fmaxf(ability_cd_max(a), 0.01f), 0, 1);
+                    R(x + 3, y + 25, 23, 1, (Color){50, 60, 80, 255});
+                    R(x + 3, y + 25, (int)(23 * fr), 1, UI_GOLD);
+                }
+            }
             if (ST.a[a].charges > 1)
                 for (int k = 0; k < ST.a[a].charges; k++) R(x + 2 + k * 3, y + 2, 2, 2, k < G.abCharges[a] ? UI_GOLD : (Color){70, 80, 100, 255});
         } else ico_lock(x + 11, y + 9);
@@ -2675,6 +2682,7 @@ static void hud_bottom(void) {
             tip(UI_SEAL, "%s", AB_NAME[a]);
             tip(UI_DIM, "%s", AB_DESC[a]);
             if (!un) tip(UI_DIM, "Locked (skill tree)");
+            else if (ST.a[a].charges > 1 && G.abCharges[a] < ST.a[a].charges && G.abCd[a] > 0) tip(UI_TEXT, "Next charge in %.0fs", ceilf(G.abCd[a]));
             if (mpress) { mpress = 0; select_ability(a); }
         }
     }
@@ -3613,6 +3621,18 @@ static void shots_run(void) {
     frame_draw(0);
     shot("40_card_preview_cryo");
     mx = -100; my = -100;
+    enter_level(0, 0);
+    helpOpen = 0;
+    for (int t = 0; t < TT_COUNT; t++)
+        for (int b = 0; b < 3; b++) {
+            int id = place_near(t, 200 + t * 26, 200 + b * 26, 0.f);
+            if (id < 0) continue;
+            G.tur[id].build = b; turret_set_flv(id, 0);
+            G.tur[id].ang = G.tur[id].aim = 0; G.tur[id].warm = 0; G.tur[id].elev = 0;
+        }
+    camZ = 2; camX = 304; camY = 226; cam_clamp();
+    paused = 1; frame_draw(0); paused = 0;
+    shot("45_all_builds");
     for (int sk = 0; sk < 2; sk++) {
         enter_level(0, 0);
         helpOpen = 0;

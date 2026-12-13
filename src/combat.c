@@ -46,6 +46,7 @@ const char *AB_DESC[AB_COUNT] = {
     "Shove the whole flood back the way it came.",
 };
 static const float AB_CD[AB_COUNT] = {22, 28, 30, 60};
+float ability_cd_max(int ab) { return AB_CD[ab] * ST.a[ab].cd; }
 
 static float turn_to(float a, float b, float mx) {
     float d = b - a;
