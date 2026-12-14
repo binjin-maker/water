@@ -1,0 +1,39 @@
+name: mac installer test
+
+on:
+  push:
+    branches: [main]
+    paths: ["install_mac.sh", ".github/workflows/mac-install.yml"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install the way players do (piped into bash)
+        run: cat install_mac.sh | FLOODLINE_NO_OPEN=1 bash
+
+      - name: Not quarantined, signature valid, runs from Applications
+        run: |
+          app=/Applications/Floodline.app
+          sw_vers
+          test -d "$app"
+          if xattr -r "$app" | grep -q com.apple.quarantine; then echo "quarantined"; exit 1; fi
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | grep -E "Identifier|Signature|Format"
+          "$app/Contents/MacOS/Floodline" --bench 0 0 1 | head -1
+
+      - name: Reinstall over an existing copy
+        run: |
+          cat install_mac.sh | FLOODLINE_NO_OPEN=1 bash
+          codesign --verify --deep --strict /Applications/Floodline.app
+
+      - name: Browser download for comparison (quarantined copy is what Gatekeeper blocks)
+        run: |
+          mkdir q && curl -fsSL https://github.com/binjin-maker/water/raw/main/FloodlineMac.zip -o q/f.zip
+          xattr -w com.apple.quarantine "0083;00000000;Safari;" q/f.zip
+          ditto -x -k q/f.zip q
+          xattr -p com.apple.quarantine q/Floodline.app || true
+          spctl --assess --type execute -vv q/Floodline.app 2>&1 || true
