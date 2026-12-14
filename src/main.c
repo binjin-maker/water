@@ -4403,7 +4403,43 @@ static void shots_quick(void) {
     printf("quick shots done\n");
 }
 
+static void shots_site(void) {
+    mx = my = -100;
+    scene = SC_TITLE;
+    demo_start();
+    for (int f = 0; f < 200; f++) { T += 1 / 60.f; frameNo++; frame_draw(1 / 60.f); }
+    Stats keep = ST;
+    ST = demoST;
+    for (int k = 0; k < 60 * 320 && !G.L.finished; k++) { game_update(1 / 60.f); demo_bot(1 / 60.f); }
+    ST = keep;
+    for (int f = 0; f < 3; f++) { T += 1 / 60.f; frameNo++; frame_draw(1 / 60.f); }
+    shot("s1_title");
+    profile(4);
+    spr_refresh();
+    enter_level(10, 0);
+    helpOpen = 0;
+    int types[] = {TT_REPEATER, TT_SCORCHER, TT_ARC, TT_REPEATER, TT_HOWITZER, TT_LANCE, TT_SCORCHER, TT_CRYO, TT_ARC, TT_GUST,
+                   TT_REPEATER, TT_SINGULARITY, TT_SEED, TT_HOWITZER, TT_SCORCHER, TT_ARC, TT_REPEATER, TT_CRYO, TT_LANCE, TT_REPEATER};
+    auto_place(types, 20);
+    G.L.started = 1;
+    run_sim(G.L.surges[2].t0 + G.L.surges[2].dur * 0.55f - G.L.t);
+    for (int k = 0; k < 4; k++) { T += 1 / 60.f; frameNo++; game_update(1 / 60.f); }
+    camZ = 1; camX = MW / 2.f; camY = MH / 2.f;
+    frame_draw(0);
+    shot("s2_battle");
+    int bt = 0;
+    for (int i = 0; i < G.ntur; i++) if (G.tur[i].alive && G.tur[i].type != TT_BASE && S->kills[i] > S->kills[bt]) bt = i;
+    camZ = 2; camX = G.tur[bt].x; camY = G.tur[bt].y; cam_clamp();
+    frame_draw(0);
+    shot("s3_close");
+    scene = SC_TREE;
+    frame_draw(0);
+    shot("s4_tree");
+    printf("site shots done\n");
+}
+
 static void shots_run(void) {
+    if (getenv("SHOTS_SITE")) { shots_site(); return; }
     if (getenv("SHOTS_QUICK")) { shots_quick(); return; }
     if (getenv("SHOTS_GEY")) { shots_gey(); return; }
     if (getenv("SHOTS_DEMO")) { shots_demo(); return; }

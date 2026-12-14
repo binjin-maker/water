@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Floodline: tower defense against a flood</title>
+<meta name="description" content="A pixel-art tower defense game where the enemy is a real, simulated flood. Free for Windows and Mac.">
+<meta property="og:title" content="Floodline">
+<meta property="og:description" content="Tower defense against a flood. Free for Windows and Mac.">
+<meta property="og:image" content="/img/battle.png">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --night: #0e1422;
+    --panel: #1c2846;
+    --edge: #2e3d66;
+    --water: #3f8fe0;
+    --foam: #dff2ff;
+    --deep: #0b2347;
+    --abyss: #07152b;
+    --gold: #f0c050;
+    --grass: #4f8a3c;
+    --text: #e9f0fb;
+    --dim: #9fb0cc;
+    --px: 'Silkscreen', monospace;
+    --body: 'Atkinson Hyperlegible', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--abyss); }
+  body {
+    margin: 0;
+    color: var(--text);
+    font: 18px/1.6 var(--body);
+    background: var(--night);
+    overflow-x: hidden;
+  }
+  a { color: var(--foam); }
+  a:focus-visible, .dl:focus-visible, summary:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+  img.px { image-rendering: pixelated; display: block; width: 100%; height: auto; }
+
+  .sky {
+    position: relative;
+    padding: 56px 24px 0;
+    text-align: center;
+    background:
+      radial-gradient(1px 1px at 12% 22%, #c9d6ff 50%, transparent 51%),
+      radial-gradient(1px 1px at 33% 12%, #c9d6ff 50%, transparent 51%),
+      radial-gradient(1px 1px at 58% 30%, #c9d6ff 50%, transparent 51%),
+      radial-gradient(1px 1px at 81% 16%, #c9d6ff 50%, transparent 51%),
+      radial-gradient(1px 1px at 92% 40%, #c9d6ff 50%, transparent 51%),
+      var(--night);
+  }
+  .logo { width: 72px; height: 72px; image-rendering: pixelated; }
+  h1 {
+    margin: 12px 0 4px;
+    font: 700 clamp(48px, 10vw, 112px)/1 var(--px);
+    letter-spacing: 2px;
+    color: #6cc4ff;
+    text-shadow: 0 4px 0 #1d4f9a, 0 8px 0 #0a1c3d;
+  }
+  .tag { margin: 18px auto 0; max-width: 34ch; font-size: 21px; color: var(--dim); }
+  .downloads {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    gap: 16px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin: 36px auto 0;
+    max-width: 760px;
+  }
+  .dl {
+    flex: 1 1 300px;
+    display: block;
+    text-decoration: none;
+    color: var(--text);
+    background: var(--panel);
+    border: 4px solid var(--edge);
+    box-shadow: 0 6px 0 #0a1020;
+    padding: 18px 20px;
+    text-align: left;
+  }
+  .dl:hover { border-color: var(--water); }
+  .dl:active { transform: translateY(4px); box-shadow: 0 2px 0 #0a1020; }
+  .dl.win { background: #23603d; border-color: #2f7d50; }
+  .dl.win:hover { border-color: #66d18d; }
+  .dl b { display: block; font: 700 18px/1.25 var(--px); }
+  .dl span { display: block; margin-top: 6px; font-size: 15px; color: #cfe0f5; }
+  .ver { margin: 18px 0 0; font-size: 15px; color: var(--dim); min-height: 1.6em; }
+  .ver strong { color: var(--gold); font-weight: 700; }
+
+  .waterline {
+    position: relative;
+    height: 120px;
+    margin-top: -40px;
+    z-index: 1;
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23dff2ff' d='M0 8h8v-2h8v-2h16v2h8v2h8v2h8v2h8v4H0z'/%3E%3Cpath fill='%233f8fe0' d='M0 12h8v-2h8v-2h16v2h8v2h8v2h8v2H0z'/%3E%3C/svg%3E") repeat-x 0 80px / 64px 16px,
+      linear-gradient(transparent 94px, var(--water) 94px);
+    animation: rise 1.6s steps(10) both;
+  }
+  @keyframes rise { from { transform: translateY(70vh); } to { transform: none; } }
+  .under {
+    background: linear-gradient(var(--water) 0, #2468b8 120px, var(--deep) 520px, var(--abyss) 100%);
+    padding: 0 24px 64px;
+    animation: rise 1.6s steps(10) both;
+  }
+  .frame {
+    max-width: 960px;
+    margin: 0 auto;
+    border: 4px solid #0a1020;
+    box-shadow: 0 0 0 4px var(--edge), 0 18px 40px rgba(3, 10, 24, 0.55);
+    background: #0a1020;
+  }
+  .caption { max-width: 960px; margin: 12px auto 0; font-size: 15px; color: #cfe3fa; }
+  .wrap { max-width: 960px; margin: 64px auto 0; }
+  h2 { font: 700 30px/1.2 var(--px); margin: 0 0 18px; color: var(--foam); }
+  .about { display: grid; grid-template-columns: 1.1fr 1fr; gap: 40px; align-items: start; }
+  .about p { margin: 0 0 14px; max-width: 60ch; }
+  ul.drops { list-style: none; margin: 0; padding: 0; }
+  ul.drops li { position: relative; padding-left: 30px; margin: 0 0 12px; }
+  ul.drops li::before {
+    content: "";
+    position: absolute; left: 0; top: 6px;
+    width: 14px; height: 18px;
+    background: url("/favicon.png") center / contain no-repeat;
+    image-rendering: pixelated;
+  }
+  ul.drops b { color: var(--foam); }
+  .install { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+  .install section { background: rgba(7, 21, 43, 0.55); border: 2px solid #1d3d6e; padding: 20px 22px; }
+  .install h3 { font: 700 18px/1.3 var(--px); margin: 0 0 10px; color: var(--gold); }
+  .install ol { margin: 0; padding-left: 22px; }
+  .install li { margin-bottom: 8px; }
+  .install p { margin: 10px 0 0; font-size: 15px; color: var(--dim); }
+  code { font: 15px var(--body); background: #12294d; padding: 1px 6px; border: 1px solid #24477e; }
+  .gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .gallery figure { margin: 0; }
+  .gallery .frame { box-shadow: 0 0 0 3px var(--edge); }
+  .gallery figcaption { margin-top: 8px; font-size: 15px; color: #c3d7f2; }
+  footer { max-width: 960px; margin: 72px auto 0; padding-top: 22px; border-top: 2px solid #163463; font-size: 15px; color: var(--dim); display: flex; flex-wrap: wrap; gap: 8px 28px; }
+  footer a { color: var(--dim); }
+  @media (max-width: 760px) {
+    body { font-size: 17px; }
+    .about, .install { grid-template-columns: 1fr; }
+    .gallery { grid-template-columns: 1fr; }
+    .waterline { height: 100px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .waterline, .under { animation: none; }
+  }
+</style>
+</head>
+<body>
+<header class="sky">
+  <img class="logo" src="/icon.png" alt="">
+  <h1>FLOODLINE</h1>
+  <p class="tag">Tower defense where the enemy is a real, simulated flood.</p>
+  <div class="downloads">
+    <a class="dl win" href="https://github.com/binjin-maker/water/raw/main/FloodlineTD.ex_">
+      <b>Download for Windows</b>
+      <span>Windows 10 or 11, 64-bit. Rename the file to FloodlineTD.exe, then run it.</span>
+    </a>
+    <a class="dl" href="https://github.com/binjin-maker/water/raw/main/FloodlineMac.zip">
+      <b>Download for Mac</b>
+      <span>macOS 11 or newer, Apple Silicon and Intel. See the first-launch steps below.</span>
+    </a>
+  </div>
+  <p class="ver" id="ver">Both versions update themselves when a new one is out.</p>
+</header>
+
+<div class="waterline" aria-hidden="true"></div>
+<main class="under">
+  <div class="frame"><img class="px" src="/img/battle.png" width="640" height="360" alt="A flood pouring across the Archipelago level while turrets burn, shoot and zap it"></div>
+  <p class="caption">The third surge on Archipelago. Every blue pixel is water you have to stop before it reaches the camp.</p>
+
+  <div class="wrap about">
+    <div>
+      <h2>Hold the line</h2>
+      <p>Geysers erupt and hundreds of thousands of drops run downhill toward your camp. Water pools, finds gaps and eats the riverbanks as it goes, so the map you planned around keeps changing.</p>
+      <p>Build turrets on the banks, wall off channels, call down meteors and lightning, and spend what you earn on a skill tree that never stops growing.</p>
+    </div>
+    <ul class="drops">
+      <li><b>Nine turrets</b>, from flamethrowers and lightning coils to a howitzer, a black hole and a seed shotgun that turns water into grass.</li>
+      <li><b>24 levels plus endless mode</b>, with maps whose dams crack and give way as the surges grow.</li>
+      <li><b>229 upgrades</b> across turrets, abilities, your camp and its watchtowers.</li>
+      <li><b>Lava levels</b>, where the flood is slower but melts everything it touches.</li>
+      <li><b>Three save slots</b> and automatic updates on both Windows and Mac.</li>
+    </ul>
+  </div>
+
+  <div class="wrap">
+    <h2>Installing</h2>
+    <div class="install">
+      <section>
+        <h3>Windows</h3>
+        <ol>
+          <li>Download <code>FloodlineTD.ex_</code>.</li>
+          <li>Rename it to <code>FloodlineTD.exe</code>.</li>
+          <li>Run it. If SmartScreen warns you, click More info, then Run anyway.</li>
+        </ol>
+      </section>
+      <section>
+        <h3>Mac</h3>
+        <ol>
+          <li>Download and unzip <code>FloodlineMac.zip</code>.</li>
+          <li>Drag Floodline into your Applications folder.</li>
+          <li>Open it once. On macOS 15 or newer, click Done on the warning, then go to System Settings, Privacy &amp; Security, and click Open Anyway. On older versions, right-click the app, choose Open, then Open again.</li>
+        </ol>
+        <p>The app isn't signed with a paid Apple developer ID, which is why macOS asks the first time. Keep it in Applications so it can update itself.</p>
+      </section>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <h2>More from the game</h2>
+    <div class="gallery">
+      <figure><div class="frame"><img class="px" src="/img/closeup.png" width="640" height="360" alt="Close-up of turrets firing fire, lightning and shells at the water" loading="lazy"></div><figcaption>Up close, every turret has its own way of fighting water.</figcaption></figure>
+      <figure><div class="frame"><img class="px" src="/img/title.png" width="640" height="360" alt="The title screen, with a bot defending a camp in the background" loading="lazy"></div><figcaption>A bot plays endless mode behind the title screen.</figcaption></figure>
+      <figure><div class="frame"><img class="px" src="/img/tree.png" width="640" height="360" alt="Part of the skill tree, with turret branches around the camp" loading="lazy"></div><figcaption>The skill tree branches out from your camp.</figcaption></figure>
+    </div>
+  </div>
+
+  <footer>
+    <a href="https://github.com/binjin-maker/water">Source on GitHub</a>
+    <span>Written in C with raylib.</span>
+    <span>Music by <a href="https://freemusicarchive.org/music/Komiku/">Komiku</a>, CC0.</span>
+  </footer>
+</main>
+<script>
+  fetch('https://raw.githubusercontent.com/binjin-maker/water/main/version.txt', { cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.text() : ''; })
+    .then(function (v) {
+      v = v.trim();
+      if (/^\d+\.\d+\.\d+$/.test(v)) document.getElementById('ver').innerHTML = 'Latest version <strong>' + v + '</strong>. Both versions update themselves when a new one is out.';
+    })
+    .catch(function () {});
+</script>
+</body>
+</html>
