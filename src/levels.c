@@ -1345,6 +1345,7 @@ static void end_advance(LevelRun *L) {
 
 void level_spawn_update(LevelRun *L, float dt) {
     if (!L->started || L->finished) return;
+    int cnt[8] = {0};
     L->t += dt;
     if (L->endless && L->t > L->surges[0].t0 + L->surges[0].dur) end_advance(L);
     for (int i = 0; i < L->nsurges; i++) {
@@ -1360,13 +1361,16 @@ void level_spawn_update(LevelRun *L, float dt) {
             for (int k = 0; k < L->nsrc; k++)
                 if (s->srcMask & (1 << k)) cands[nc++] = k;
             if (!nc) cands[nc++] = 0;
-            Source *so = &L->src[cands[xr() % (uint32_t)nc]];
+            int sk = cands[xr() % (uint32_t)nc];
+            Source *so = &L->src[sk];
             for (int tries = 0; tries < 6; tries++) {
                 float a = frand() * 2 * PI, r = sqrtf(frand()) * so->r;
                 float x = so->x + cosf(a) * r, y = so->y + sinf(a) * r;
                 float sp = 22.f + frand() * 10.f;
-                if (sim_spawn(x, y, so->dx * sp + frands() * 6, so->dy * sp + frands() * 6, s->hp * L->hpMult, s->type) >= 0) break;
+                if (sim_spawn(x, y, so->dx * sp + frands() * 6, so->dy * sp + frands() * 6, s->hp * L->hpMult, s->type) >= 0) { cnt[sk & 7]++; break; }
             }
         }
     }
+    float a = 1.f - expf(-dt * 2.5f);
+    for (int k = 0; k < L->nsrc && k < 8; k++) L->srcFlow[k] += ((float)cnt[k] / fmaxf(dt, 1e-4f) - L->srcFlow[k]) * a;
 }

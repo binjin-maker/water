@@ -1199,6 +1199,7 @@ static void muzzle_flash(const Turret *t, int ix, int iy) {
     EndBlendMode();
 }
 
+#define GUSH_REF 2000.f
 static void draw_geysers(void) {
     LevelRun *L = &G.L;
     for (int k = 0; k < L->nsrc; k++) {
@@ -1213,14 +1214,15 @@ static void draw_geysers(void) {
             if (!(m & (1 << k))) continue;
             float lt = L->t - s->t0;
             if (!L->started) lt = -99;
-            if (lt >= 0 && lt <= s->dur) { gush = fmaxf(gush, sinf(PI * lt / s->dur)); lava = s->type == PT_LAVA; have = 1; }
+            if (lt >= 0 && lt <= s->dur) { lava = s->type == PT_LAVA; have = 1; }
             else if (lt < 0 && lt > -3.5f) warn = fmaxf(warn, 1.f + lt / 3.5f);
             if (!have && lt < 0) { lava = s->type == PT_LAVA; have = 1; }
         }
+        if (L->started) gush = clampf(sqrtf(fmaxf(L->srcFlow[k], 0.f) / GUSH_REF), 0, 1.4f);
         uint32_t gh = hsh(k + 3, L->level + 11, 77);
-        float pSize = 0.8f + (gh & 255) / 255.f * 0.45f, pRate = 0.7f + (gh >> 8 & 255) / 255.f * 0.7f, pSpd = 0.75f + (gh >> 16 & 255) / 255.f * 0.6f;
+        float pSize = 0.95f + (gh & 255) / 255.f * 0.1f, pRate = 0.7f + (gh >> 8 & 255) / 255.f * 0.7f, pSpd = 0.75f + (gh >> 16 & 255) / 255.f * 0.6f;
         float tt = (float)T * pSpd + k * 3.7f + (gh >> 24 & 255) * 0.13f;
-        if (gush > 0.05f) gush = fminf(1.f, gush * (0.86f + 0.14f * sinf(tt * (0.8f + 0.6f * pRate) + k)));
+        if (gush > 0.05f) gush *= 0.9f + 0.1f * sinf(tt * (0.8f + 0.6f * pRate) + k);
         float rate = (!L->started ? 0.f : gush > 0.05f ? 1.1f + 1.2f * gush : warn > 0 ? 2.4f : 0.5f) * pRate;
         float amp = !L->started ? 0.f : gush > 0.05f ? 0.7f + 0.7f * gush : warn > 0 ? 0.6f + 0.5f * warn : 0.6f;
         float since = 9.f, burst = 0;
@@ -4361,7 +4363,32 @@ static void shots_demo(void) {
     printf("transition worst frame %.1fms at %d, state %d map %d\n", worst * 1000, wf, demoState, DEMO_MAPS[demoRot]);
 }
 
+static void shots_gey(void) {
+    static const int LV[3] = {0, 5, 11};
+    static const float FR[3] = {0.5f, 0.5f, 0.5f};
+    for (int q = 0; q < 3; q++) {
+        enter_level(LV[q], 0);
+        helpOpen = 0;
+        int last = G.L.nsurges - 1;
+        for (int pass = 0; pass < 2; pass++) {
+            int si = pass ? last : 0;
+            enter_level(LV[q], 0);
+            helpOpen = 0;
+            G.L.started = 1;
+            run_sim(G.L.surges[si].t0 + G.L.surges[si].dur * FR[q]);
+            for (int k = 0; k < 4; k++) { T += 1 / 60.f; frameNo++; game_update(1 / 60.f); }
+            camZ = 3; camX = G.L.src[0].x + G.L.src[0].dx * 30; camY = G.L.src[0].y + G.L.src[0].dy * 30 - 10; cam_clamp();
+            paused = 1; frame_draw(0); paused = 0;
+            char nm[48];
+            snprintf(nm, sizeof nm, "95_gey_l%d_s%d", LV[q], si + 1);
+            shot(nm);
+            printf("%s flow %.0f/s gush %.2f\n", nm, G.L.srcFlow[0], clampf(sqrtf(G.L.srcFlow[0] / GUSH_REF), 0, 1.4f));
+        }
+    }
+}
+
 static void shots_run(void) {
+    if (getenv("SHOTS_GEY")) { shots_gey(); return; }
     if (getenv("SHOTS_DEMO")) { shots_demo(); return; }
     if (getenv("SHOTS_BASE")) { shots_base(); return; }
     if (getenv("SHOTS_PV")) { shots_pv(); return; }
@@ -4801,6 +4828,7 @@ static void bench(int lv, int mode, int prof, int verbose) {
     G.L.started = 1;
     double t0 = now_s(), simT = 0;
     int maxp = 0, steps = 0, fbuys = 0;
+    float flow1 = 0, flowMax = 0;
     while (!G.L.finished && steps < 60 * capS) {
         double a = now_s();
         if (ST.field && steps % 60 == 0)
@@ -4815,6 +4843,11 @@ static void bench(int lv, int mode, int prof, int verbose) {
         if (G.damBroke != lastDam) { if (getenv("BENCH_EV")) printf("    DAM BROKE (#%d) at t=%.0f surge %d\n", G.damBroke, G.L.t, G.L.eDone + 1); lastDam = G.damBroke; }
         if (G.L.endless && G.L.eDone != ed && getenv("BENCH_EV")) { printf("    surge %d done t=%.0f np=%d camp=%.0f%% next %d x %.0f step %.2fms\n", G.L.eDone, G.L.t, S->np, 100 * G.L.campHP / G.L.campHPMax, G.L.surges[0].drops, G.L.surges[0].hp, simT / steps * 1000); fflush(stdout); }
         if (S->np > maxp) maxp = S->np;
+        for (int k = 0; k < G.L.nsrc; k++) {
+            flowMax = fmaxf(flowMax, G.L.srcFlow[k]);
+            if (G.L.t < G.L.surges[0].t0 + G.L.surges[0].dur + 1 && G.L.eDone == 0) flow1 = fmaxf(flow1, G.L.srcFlow[k]);
+        }
+        if (getenv("BENCH_FLOW") && steps % 600 == 0) { printf("    t=%.0f flow", G.L.t); for (int k = 0; k < G.L.nsrc; k++) printf(" %.0f", G.L.srcFlow[k]); printf(" eDone %d\n", G.L.eDone); }
         if (verbose && steps % (60 * 5) == 0) {
             printf("  t=%4.0f np=%6d killed=%7.0f absorbed=%6.0f camp=%5.1f%% pel=%d\n", G.L.t, S->np, S->killed, S->absorbed, 100 * G.L.campHP / G.L.campHPMax, G.npel);
             for (int i = 0; i < G.ntur; i++) if (G.tur[i].alive) printf("    tur %d type %d at %.0f,%.0f warm %.2f cd %.2f hasT %d rate %.2f dmg %.1f range %.0f hp %.0f mag %.0f/%.0f rld %.2f/%.2f idle %.1f\n", i, G.tur[i].type, G.tur[i].x, G.tur[i].y, G.tur[i].warm, G.tur[i].cd, G.tur[i].hasT, G.tur[i].rate, G.tur[i].dmg, G.tur[i].range, G.tur[i].hp, G.tur[i].mag, G.tur[i].magMax, G.tur[i].rld, G.tur[i].rldMax, G.tur[i].idleT);
@@ -4831,6 +4864,7 @@ static void bench(int lv, int mode, int prof, int verbose) {
     printf("      kills by type:");
     for (int t = 0; t < TT_COUNT; t++) if (ct[t] || bt[t] > 0) printf(" %s(x%d)=%.0f", TT_NAME[t], ct[t], bt[t]);
     printf(" napalm=%u abil=%u fieldbuys=%d dealt=%.0f oversplash=%d eroded=%d\n", S->kills[90], S->kills[64] + S->kills[66], fbuys, S->dealt, G.osEvents, S->collapses);
+    printf("      geyser flow: first surge peak %.0f/s, max %.0f/s, %d geysers\n", flow1, flowMax, G.L.nsrc);
     if (G.L.endless) printf("      endless: survived %d surges, surge pay %.0f, next surge %d drops x %.0f hp\n", G.L.eDone, G.L.ePay, G.L.surges[0].drops, G.L.surges[0].hp);
     (void)t0;
 }
