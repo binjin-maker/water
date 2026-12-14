@@ -167,6 +167,7 @@ void upd_restart(void) {
 #include <pthread.h>
 #include <spawn.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -252,6 +253,11 @@ static int apply_and_relaunch(void) {
     pid_t pid;
     if (c) {
         c[4] = 0;
+        char *xv[] = {"/usr/bin/xattr", "-dr", "com.apple.quarantine", app, NULL};
+        if (posix_spawn(&pid, "/usr/bin/xattr", NULL, NULL, xv, environ) == 0) {
+            int st;
+            waitpid(pid, &st, 0);
+        }
         char *av[] = {"/usr/bin/open", "-n", app, NULL};
         if (posix_spawn(&pid, "/usr/bin/open", NULL, NULL, av, environ) == 0) exit(0);
     } else {
