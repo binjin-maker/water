@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #define GAME_NAME "FLOODLINE"
-#define GAME_VERSION "1.3.4"
+#define GAME_VERSION "1.3.5"
 #define REPO_RAW "https://raw.githubusercontent.com/binjin-maker/water/main/"
 #define EXE_ASSET "FloodlineTD.ex_"
 
@@ -254,6 +254,7 @@ void terrain_dirty(int p);
 void sim_grow(int i);
 float ability_cd_max(int ab);
 int find_dense_pub(float x, float y, float rmin, float rmax, float *tx, float *ty);
+float find_dense_score(float x, float y, float rmin, float rmax, float *tx, float *ty);
 float erod_of(int mat);
 void sim_compute_fields(void);
 void sim_refield(void);
@@ -313,6 +314,7 @@ void level_generate_preview(LevelRun *L, int type, PvSpot *sp);
 void preview_begin(int type, PvSpot *sp);
 void preview_turret(int type, int build, int x, int y, float aim, float tx, float ty);
 int base_place(int k, int g);
+extern int g_keepStats;
 int node_build(int i);
 extern const uint32_t TIER_RGBA[6];
 double field_avail(void);

@@ -155,7 +155,7 @@ static int find_first(float x, float y, float rmin, float rmax, float *tx, float
     return best < 1e9f;
 }
 
-static int find_dense(float x, float y, float rmin, float rmax, float *tx, float *ty) {
+static float dense_best(float x, float y, float rmin, float rmax, float *tx, float *ty) {
     int c0 = clampi((int)((x - rmax) / GS), 1, GW - 2), c1 = clampi((int)((x + rmax) / GS), 1, GW - 2);
     int r0 = clampi((int)((y - rmax) / GS), 1, GH - 2), r1 = clampi((int)((y + rmax) / GS), 1, GH - 2);
     float best = 0, r2a = rmin * rmin, r2b = rmax * rmax;
@@ -171,8 +171,9 @@ static int find_dense(float x, float y, float rmin, float rmax, float *tx, float
             sc *= 1.f + 0.3f / (1.f + S->dist[(int)py * MW + (int)px] * 0.01f);
             if (sc > best) { best = sc; *tx = px; *ty = py; }
         }
-    return best > 0;
+    return best;
 }
+static int find_dense(float x, float y, float rmin, float rmax, float *tx, float *ty) { return dense_best(x, y, rmin, rmax, tx, ty) > 0; }
 
 static int particle_near(float x, float y, int r) {
     int bx = (int)x, by = (int)y;
@@ -427,6 +428,7 @@ static int seedable(int cx, int cy) {
 }
 
 int find_dense_pub(float x, float y, float rmin, float rmax, float *tx, float *ty) { return find_dense(x, y, rmin, rmax, tx, ty); }
+float find_dense_score(float x, float y, float rmin, float rmax, float *tx, float *ty) { return dense_best(x, y, rmin, rmax, tx, ty); }
 
 static int find_front(float x, float y, float rmin, float rmax, int skipSeed, float *tx, float *ty) {
     int c0 = clampi((int)((x - rmax) / GS), 0, GW - 1), c1 = clampi((int)((x + rmax) / GS), 0, GW - 1);
@@ -1869,12 +1871,14 @@ void preview_turret(int type, int build, int x, int y, float aim, float tx, floa
     if (type == TT_SINGULARITY) { t->tx = tx; t->ty = ty; }
 }
 
+int g_keepStats;
+
 void game_start_level(int level, int mode) {
     S->dealt = 0;
     G.fieldSpent = 0;
     memset(S->mud, 0, sizeof S->mud);
     memset(S->reinf, 0, sizeof S->reinf);
-    stats_compute();
+    if (!g_keepStats) stats_compute();
     sim_clear_particles();
     for (int i = 0; i < MAXTUR; i++) G.tur[i].alive = 0;
     for (int i = 0; i < MAXWALLS; i++) G.walls[i].alive = 0;

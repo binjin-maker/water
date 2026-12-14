@@ -1,4 +1,5 @@
 #include <stdarg.h>
+#include <time.h>
 #include "raylib.h"
 #include "game.h"
 #include "sprites.h"
@@ -1759,42 +1760,156 @@ static int auto_spot(int type, float *ox, float *oy, float *aim) {
     return found;
 }
 
+static int auto_place_one(int type, float target) {
+    float x = 0, y = 0, aim = 0;
+    autoTarget = target;
+    if (!auto_spot(type, &x, &y, &aim)) return -1;
+    int id = turret_place(type, 0, (int)x, (int)y, aim);
+    if (id >= 0 && type == TT_SINGULARITY) {
+        Turret *t = &G.tur[id];
+        float bx = x, by = y;
+        for (float r = 6; r < 40; r += 1) {
+            int xx = (int)(x + cosf(aim) * r), yy = (int)(y + sinf(aim) * r);
+            if (xx < 0 || yy < 0 || xx >= MW || yy >= MH) break;
+            bx = (float)xx; by = (float)yy;
+            if (!S->land[yy * MW + xx] && r > 10) { bx += cosf(aim) * 5; by += sinf(aim) * 5; break; }
+        }
+        t->tx = bx; t->ty = by;
+    }
+    return id;
+}
+
 static void auto_place(const int *types, int n) {
-    for (int i = 0; i < n; i++) {
-        float x = 0, y = 0, aim = 0;
-        autoTarget = 50.f + (float)(i % 6) * 45.f;
-        if (auto_spot(types[i], &x, &y, &aim)) {
-            int id = turret_place(types[i], 0, (int)x, (int)y, aim);
-            if (id >= 0 && types[i] == TT_SINGULARITY) {
-                Turret *t = &G.tur[id];
-                float bx = x, by = y;
-                for (float r = 6; r < 40; r += 1) {
-                    int xx = (int)(x + cosf(aim) * r), yy = (int)(y + sinf(aim) * r);
-                    if (xx < 0 || yy < 0 || xx >= MW || yy >= MH) break;
-                    bx = (float)xx; by = (float)yy;
-                    if (!S->land[yy * MW + xx] && r > 10) { bx += cosf(aim) * 5; by += sinf(aim) * 5; break; }
-                }
-                t->tx = bx; t->ty = by;
-            }
+    for (int i = 0; i < n; i++) auto_place_one(types[i], 50.f + (float)(i % 6) * 45.f);
+}
+
+static void profile(int p);
+enum { DS_RUN, DS_OUT, DS_LOAD, DS_IN };
+static Stats demoST;
+static int demoInit, demoState = DS_LOAD, demoLoad, demoRot = -1, demoPlaced, demoNext, demoBuys, demoCasts;
+static float demoFade = 1, demoThink;
+static const int DEMO_MAPS[] = {11, 24, 18, 10, 7, 13, 25, 1, 26, 0};
+#define NDEMO ((int)(sizeof DEMO_MAPS / sizeof DEMO_MAPS[0]))
+static const int DEMO_Q[] = {TT_REPEATER, TT_REPEATER, TT_SCORCHER, TT_ARC, TT_REPEATER, TT_HOWITZER, TT_SCORCHER, TT_LANCE,
+                             TT_CRYO, TT_ARC, TT_GUST, TT_REPEATER, TT_HOWITZER, TT_SINGULARITY, TT_SEED, TT_SCORCHER,
+                             TT_ARC, TT_LANCE, TT_REPEATER, TT_CRYO, TT_HOWITZER, TT_ARC, TT_SCORCHER, TT_REPEATER,
+                             TT_SINGULARITY, TT_HOWITZER, TT_ARC, TT_REPEATER};
+#define NDEMOQ ((int)(sizeof DEMO_Q / sizeof DEMO_Q[0]))
+#define DEMO_START 3
+#define DEMO_SURGES 40
+
+static void demo_stats(void) {
+    static int keep[MAXNODES];
+    Stats was = ST;
+    for (int i = 0; i < NNODES; i++) keep[i] = NODES[i].rank;
+    profile(5);
+    demoST = ST;
+    for (int i = 0; i < NNODES; i++) NODES[i].rank = keep[i];
+    ST = was;
+    demoInit = 1;
+}
+
+static int demo_type_ok(int t) {
+    if (!ST.t[t].unlocked) return 0;
+    if (S->theme == THEME_LAVA && (t == TT_SCORCHER || t == TT_CRYO || t == TT_SEED)) return 0;
+    int n = 0;
+    for (int i = 0; i < G.ntur; i++) n += G.tur[i].alive && G.tur[i].type == t;
+    return n < ST.t[t].count;
+}
+
+static int demo_place(void) {
+    while (demoNext < NDEMOQ) {
+        int t = DEMO_Q[demoNext++];
+        if (!demo_type_ok(t)) continue;
+        if (auto_place_one(t, 40.f + (float)(demoPlaced % 7) * 38.f) < 0) continue;
+        demoPlaced++;
+        return 1;
+    }
+    return 0;
+}
+
+static int demo_hot(int ab, float rmin, float rmax, float need, float *x, float *y) {
+    float best = 0;
+    for (int k = 0; k < G.L.ncamps; k++) {
+        float tx, ty, rr = rmax < 0 ? G.L.camps[k].r - rmax : rmax;
+        float sc = find_dense_score(G.L.camps[k].x, G.L.camps[k].y, rmin, rr, &tx, &ty);
+        if (sc > best) { best = sc; *x = tx; *y = ty; }
+    }
+    return ability_ready(ab) && best >= need;
+}
+
+static void demo_bot(float dt) {
+    demoThink -= dt;
+    if (demoThink > 0) return;
+    demoThink = 0.6f;
+    int allow = DEMO_START + 2 * G.L.eDone;
+    if (demoPlaced < allow) demo_place();
+    if (ST.field) {
+        int best = -1;
+        double bk = -1, av = field_avail();
+        for (int i = 0; i < G.ntur; i++) {
+            Turret *t = &G.tur[i];
+            if (!t->alive || t->fall > 0 || t->flv >= 5 || t->type == TT_BASE || field_cost(t) > av) continue;
+            if (S->kills[i] > bk) { bk = S->kills[i]; best = i; }
+        }
+        if (best >= 0 && turret_field_up(best)) demoBuys++;
+    }
+    float x = 0, y = 0;
+    if (demo_hot(AB_METEOR, 20, 110, 7, &x, &y)) { ability_cast(AB_METEOR, x, y, 0, 0); demoCasts++; }
+    if (demo_hot(AB_SKYBOLT, 20, 130, 6, &x, &y)) { ability_cast(AB_SKYBOLT, x, y, x, y); demoCasts++; }
+    if (demo_hot(AB_BACKWASH, 0, -24, 4, &x, &y)) { ability_cast(AB_BACKWASH, 0, 0, 0, 0); demoCasts++; }
+    if (demo_hot(AB_ICEDAM, 50, 110, 5, &x, &y)) {
+        int p = clampi((int)y, 0, MH - 1) * MW + clampi((int)x, 0, MW - 1);
+        float fx = S->fdx[p], fy = S->fdy[p], l = sqrtf(fx * fx + fy * fy);
+        if (l > 0.01f) {
+            fx /= l; fy /= l;
+            int was = G.abCharges[AB_ICEDAM];
+            ability_cast(AB_ICEDAM, x - fy * 22, y + fx * 22, x + fy * 22, y - fx * 22);
+            demoCasts += G.abCharges[AB_ICEDAM] < was;
         }
     }
 }
 
-static void demo_start(void) {
-    game_start_level(11, MODE_NORMAL);
-    terrain_all();
-    rng_seed(99);
-    int types[] = {TT_SCORCHER, TT_REPEATER, TT_REPEATER, TT_ARC, TT_HOWITZER, TT_SCORCHER, TT_LANCE, TT_REPEATER};
-    auto_place(types, 8);
+static void demo_begin(int map) {
+    g_keepStats = 1;
+    game_start_level(map, MODE_ENDLESS);
+    g_keepStats = 0;
+    demoPlaced = demoNext = demoBuys = demoCasts = 0;
+    demoThink = 0;
+}
+
+static void demo_kickoff(void) {
+    for (int i = 0; i < DEMO_START; i++) demo_place();
     G.L.started = 1;
-    G.L.t = 60;
+    G.L.t = fmaxf(0.f, G.L.surges[0].t0 - 1.5f);
     sim_build_lists();
-    int mute = g_sfxMute;
-    g_sfxMute = 1;
-    for (int i = 0; i < 60 * 14; i++) game_update(1 / 60.f);
-    g_sfxMute = mute;
-    terrain_update();
-    camZ = 1; camX = MW / 2.f; camY = MH / 2.f;
+}
+
+static void demo_start(void) {
+    demoState = DS_LOAD;
+    demoLoad = 0;
+    demoFade = 1;
+}
+
+static void demo_load_step(void) {
+    Stats keep = ST;
+    if (!demoInit) demo_stats();
+    ST = demoST;
+    if (demoLoad == 0) {
+        if (demoRot < 0) demoRot = (int)((unsigned)time(NULL) % NDEMO);
+        else demoRot = (demoRot + 1) % NDEMO;
+        rng_seed(1234u + (unsigned)time(NULL));
+        demo_begin(DEMO_MAPS[demoRot]);
+        demoLoad = 1;
+    } else if (demoLoad == 1) {
+        terrain_all();
+        demoLoad = 2;
+    } else {
+        demo_kickoff();
+        camZ = 1; camX = MW / 2.f; camY = MH / 2.f;
+        demoState = DS_IN;
+    }
+    ST = keep;
 }
 
 static void enter_level(int l, int mode) {
@@ -1931,22 +2046,39 @@ static void world_pass_begin(void) {
 
 static void title_update(float dt) {
     g_sfxMute = 1;
-    if (G.L.finished) demo_start();
+    if (demoState == DS_LOAD) { demo_load_step(); simAcc = 0; return; }
+    Stats keep = ST;
+    ST = demoST;
+    if (demoState == DS_RUN && (G.L.finished || G.L.eDone >= DEMO_SURGES)) demoState = DS_OUT;
+    if (demoState == DS_IN && (demoFade -= dt / 1.2f) <= 0) { demoFade = 0; demoState = DS_RUN; }
+    if (demoState == DS_OUT && (demoFade += dt / 1.4f) >= 1) { demoFade = 1; demoState = DS_LOAD; demoLoad = 0; }
     simAcc += dt;
     int steps = 0;
-    while (simAcc >= 1 / 60.f && steps < 2) { game_update(1 / 60.f); simAcc -= 1 / 60.f; steps++; }
+    double t0 = GetTime();
+    while (simAcc >= 1 / 60.f && steps < 2) {
+        if (demoState == DS_OUT) G.L.finished = 0;
+        game_update(1 / 60.f);
+        if (demoState == DS_OUT) G.L.finished = 1;
+        else if (!G.L.finished) demo_bot(1 / 60.f);
+        simAcc -= 1 / 60.f;
+        steps++;
+        if (GetTime() - t0 > 0.010) break;
+    }
     if (simAcc > 0.1f) simAcc = 0;
+    G.flash = 0;
     terrain_update();
     compose();
     camZ = 1; camX = MW / 2.f; camY = MH / 2.f;
     shakeX = shakeY = 0;
     world_pass_begin();
     EndTextureMode();
+    ST = keep;
 }
 
 static void scene_title(float dt) {
     uiBlock = settingsOpen;
     present_world();
+    if (demoFade > 0) R(0, MAPY, SW, MH, CA(UI_BG, demoFade * demoFade * (3 - 2 * demoFade)));
     R(0, 0, SW, MAPY, UI_BG);
     R(0, MAPY + MH, SW, SH - MAPY - MH, UI_BG);
     R(0, 0, SW, SH, (Color){6, 12, 24, 90});
@@ -4189,7 +4321,48 @@ static void shots_base(void) {
     scene = SC_PLAY;
 }
 
+static double now_s(void);
+static void shots_demo(void) {
+    scene = SC_TITLE;
+    demo_start();
+    char nm[48];
+    double worst = 0;
+    int wf = -1;
+    for (int f = 0; f < 60 * 75; f++) {
+        T += 1 / 60.f; frameNo++;
+        int st = demoState, ld = demoLoad;
+        double a = now_s();
+        frame_draw(1 / 60.f);
+        double e = now_s() - a;
+        if (f < 8) printf("  f%d state %d load %d: %.1fms\n", f, st, ld, e * 1000);
+        if (f > 8 && e > worst) { worst = e; wf = f; }
+        if (f == 30 || f == 60 * 20 || f == 60 * 74) { snprintf(nm, sizeof nm, "90_title_f%d", f); shot(nm); }
+    }
+    printf("run worst frame %.1fms at %d | placed %d surge %d np %d\n", worst * 1000, wf, demoPlaced, G.L.eDone, S->np);
+    Stats keep = ST;
+    ST = demoST;
+    for (int k = 0; k < 60 * 330 && !G.L.finished; k++) { game_update(1 / 60.f); demo_bot(1 / 60.f); }
+    ST = keep;
+    for (int f = 0; f < 3; f++) { T += 1 / 60.f; frameNo++; frame_draw(1 / 60.f); }
+    shot("91_title_built");
+    printf("built: placed %d surge %d buys %d casts %d np %d\n", demoPlaced, G.L.eDone, demoBuys, demoCasts, S->np);
+    S->campDmg += 1e12;
+    worst = 0;
+    for (int f = 0; f < 60 * 6; f++) {
+        T += 1 / 60.f; frameNo++;
+        int st = demoState, ld = demoLoad;
+        double a = now_s();
+        frame_draw(1 / 60.f);
+        double e = now_s() - a;
+        if (st == DS_LOAD || e > 0.03) printf("  f%d state %d load %d: %.1fms\n", f, st, ld, e * 1000);
+        if (e > worst) { worst = e; wf = f; }
+        if (f == 45 || f == 140 || f == 300) { snprintf(nm, sizeof nm, "92_trans_f%d", f); shot(nm); }
+    }
+    printf("transition worst frame %.1fms at %d, state %d map %d\n", worst * 1000, wf, demoState, DEMO_MAPS[demoRot]);
+}
+
 static void shots_run(void) {
+    if (getenv("SHOTS_DEMO")) { shots_demo(); return; }
     if (getenv("SHOTS_BASE")) { shots_base(); return; }
     if (getenv("SHOTS_PV")) { shots_pv(); return; }
     if (getenv("SHOTS_UI")) { shots_ui(); return; }
@@ -4735,6 +4908,37 @@ int main(int argc, char **argv) {
         }
         return 0;
     }
+    if (argc >= 2 && !strcmp(argv[1], "--demotest")) {
+        sim_alloc(); tree_build(); save_defaults(); g_sfxMute = 1;
+        demo_stats();
+        ST = demoST;
+        int only = argc >= 3 ? atoi(argv[2]) : -1;
+        for (int d = 0; d < NDEMO; d++) {
+            if (only >= 0 && d != only) continue;
+            rng_seed(1234u + (unsigned)d);
+            double a = now_s();
+            demo_begin(DEMO_MAPS[d]);
+            double genMs = (now_s() - a) * 1000;
+            demo_kickoff();
+            double worst = 0, tot = 0;
+            int steps = 0, maxp = 0;
+            while (!G.L.finished && G.L.eDone < DEMO_SURGES && steps < 60 * 3600) {
+                double b = now_s();
+                game_update(1 / 60.f);
+                demo_bot(1 / 60.f);
+                double e = now_s() - b;
+                tot += e;
+                if (e > worst) worst = e;
+                steps++;
+                if (S->np > maxp) maxp = S->np;
+                if (getenv("DEMO_EV") && steps % 1800 == 0) { printf("    t=%.0f surge %d camp %.0f%% turrets %d np %d\n", G.L.t, G.L.eDone, 100 * G.L.campHP / G.L.campHPMax, demoPlaced, S->np); fflush(stdout); }
+            }
+            printf("demo %d map %2d %-15s | %s surges %2d t %5.0fs | turrets %2d buys %3d casts %3d | gen %5.1fms step %.2fms max %5.1fms | maxalive %d\n", d, DEMO_MAPS[d], LEVELS[DEMO_MAPS[d]].name,
+                   G.L.finished ? "FELL" : "CAP ", G.L.eDone, G.L.t, demoPlaced, demoBuys, demoCasts, genMs, tot / steps * 1000, worst * 1000, maxp);
+            fflush(stdout);
+        }
+        return 0;
+    }
     if (argc >= 5 && !strcmp(argv[1], "--bench")) {
         sim_alloc(); tree_build(); save_defaults(); g_sfxMute = 1;
         if (getenv("BENCH_ONLY")) { benchOnly = atoi(getenv("BENCH_ONLY")); if (getenv("BENCH_N")) benchN = atoi(getenv("BENCH_N")); }
@@ -4792,6 +4996,9 @@ int main(int argc, char **argv) {
     while (!WindowShouldClose() && !quitReq) {
         float dt = GetFrameTime();
         if (dt > 0.1f) dt = 0.1f;
+        static const float HZ[] = {60.f, 120.f, 144.f, 75.f, 165.f, 240.f, 30.f};
+        for (int k = 0; k < 7; k++)
+            if (fabsf(dt - 1.f / HZ[k]) < 0.06f / HZ[k]) { dt = 1.f / HZ[k]; break; }
         if (IsWindowFocused()) g_playSecs += dt;
         if (g_playSecs - ptSaved > 30.0) { playtime_save(); ptSaved = g_playSecs; }
         T += dt;

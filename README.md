@@ -36,6 +36,7 @@ Rename `FloodlineTD.ex_` to `FloodlineTD.exe` after downloading, then run it. It
 - **Prepare phase:** you get up to 1:30 to build before the flood starts on its own. Abilities only start charging once the flood does.
 - **Endless mode** (page 3 of PLAY): 8 maps where the surges never stop. Each surge is bigger and tougher than the last, every surge you survive pays scrap (more each time), and the camp patches up a little in between. Survive 10 and 20 surges on a map for a seal each, 30 for a star. End the run from the menu any time to cash out. Each map unlocks when you clear its level on Normal.
 - **Endless maps with dams:** The Locks, The Fingers, Sandbag Delta and Ice Dams are built for endless. Stone dams, sandbag dikes and ice walls hold the flood to a long route, then crack and give way one by one as the run goes on, and each break opens a shorter path to your camp. Hover a dam to see how much it has left and which surge it should fail around. Ice dams dump their meltwater when they go.
+- **Title screen bot:** behind the menu a bot plays endless on a rotating map. It starts with three turrets and keeps building as the surges roll in, buying field upgrades and firing abilities, and usually holds out for 30-40 surges before the next map fades in.
 - **3 save slots:** SAVES on the title screen. Each save keeps its own levels, upgrades, currencies, records and play time. Load one, start a new game in an empty slot, or wipe a slot to start over. Settings are shared.
 
 ## Controls
