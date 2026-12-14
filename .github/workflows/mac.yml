@@ -1,0 +1,62 @@
+name: mac build
+
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "res/**", "version.txt", "build_mac.sh", ".github/workflows/mac.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mac-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build universal app
+        run: ./build_mac.sh
+
+      - name: Test on Apple Silicon
+        run: build/Floodline.app/Contents/MacOS/Floodline --bench 0 0 1 | head -1
+
+      - name: Test on Intel (Rosetta)
+        run: |
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then arch -x86_64 build/Floodline.app/Contents/MacOS/Floodline --bench 0 0 1 | head -1
+          else echo "no Rosetta on this runner, skipped"; fi
+
+      - name: Screenshots
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          mkdir -p shots
+          SHOTS_QUICK=1 build/Floodline.app/Contents/MacOS/Floodline --shots shots &
+          PID=$!
+          for i in $(seq 1 240); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+          kill $PID 2>/dev/null || true
+          ls shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-shots
+          path: shots
+          if-no-files-found: ignore
+
+      - name: Publish
+        run: |
+          cp version.txt macversion.txt
+          git config user.name "floodline-mac-build"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add FloodlineMac.zip FloodlineMac.bin macversion.txt
+          git commit -m "mac build v$(cat version.txt)" || exit 0
+          for i in 1 2 3 4 5; do
+            git pull --rebase -q origin main && git push -q origin HEAD:main && exit 0
+            sleep 6
+          done
+          exit 1

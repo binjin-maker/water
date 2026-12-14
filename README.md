@@ -10,6 +10,15 @@ A tower defense game where the enemy is a real flood. Hundreds of thousands of s
 
 Rename `FloodlineTD.ex_` to `FloodlineTD.exe` after downloading, then run it. It checks this repo on launch and updates itself automatically.
 
+**[FloodlineMac.zip](https://github.com/binjin-maker/water/raw/main/FloodlineMac.zip)** (macOS 11 or newer, Apple Silicon and Intel)
+
+Unzip it and drag **Floodline** into your Applications folder. The app isn't signed with a paid Apple developer ID, so the first launch needs one extra step:
+
+- **macOS 15 (Sequoia) and newer:** open Floodline, click **Done** on the warning, then go to System Settings > Privacy & Security, scroll down and click **Open Anyway** next to Floodline.
+- **macOS 14 and older:** right-click Floodline in Applications, choose **Open**, then **Open** again.
+
+After that it opens normally and updates itself like the Windows version. It can only update itself from the Applications folder; run from Downloads, it just tells you when a new version is out.
+
 ## The game
 
 - **The flood is a physics sim.** Every speck of blue is a drop with its own HP. Water flows downhill, pools behind obstacles, overflows banks and spills through any gap.
@@ -62,9 +71,9 @@ Rename `FloodlineTD.ex_` to `FloodlineTD.exe` after downloading, then run it. It
 
 ## Building
 
-`./build.sh win` cross-compiles the Windows exe with zig (`pip install ziglang`), `./build.sh linux` builds a Linux binary. Pure C + raylib 5.5.
+`./build.sh win` cross-compiles the Windows exe with zig (`pip install ziglang`), `./build.sh linux` builds a Linux binary. `./build_mac.sh` builds the universal Mac app on a Mac; GitHub Actions runs it on every push and commits `FloodlineMac.zip`, `FloodlineMac.bin` (what the Mac updater downloads) and `macversion.txt`. Pure C + raylib 5.5.
 
-Saves live in `%APPDATA%\Floodline\` (`save1.txt` to `save3.txt`, plus `settings.txt`). An old `save.txt` becomes save 1 automatically.
+Saves live in `%APPDATA%\Floodline\` on Windows and `~/.floodline/` on Mac and Linux (`save1.txt` to `save3.txt`, plus `settings.txt`). An old `save.txt` becomes save 1 automatically.
 
 ## Music
 

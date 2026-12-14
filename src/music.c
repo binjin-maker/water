@@ -1,14 +1,22 @@
 #include "raylib.h"
 #include "game.h"
 
-#ifdef _WIN32
+#if defined(_WIN32)
 #define FL_RSEC ".section .rdata,\"dr\"\n"
+#define FL_SYM(s) #s
+#define FL_ALT(s) ""
+#elif defined(__APPLE__)
+#define FL_RSEC ".section __TEXT,__const\n"
+#define FL_SYM(s) "_" #s
+#define FL_ALT(s) ".alt_entry _" #s "\n"
 #else
 #define FL_RSEC ".section .rodata\n"
+#define FL_SYM(s) #s
+#define FL_ALT(s) ""
 #endif
-#define INCBIN(sym, file)                                                                                         \
-    __asm__(FL_RSEC ".balign 16\n.globl " #sym "\n" #sym ":\n.incbin \"" file "\"\n.globl " #sym "_end\n" #sym \
-            "_end:\n.byte 0\n.text\n");                                                                            \
+#define INCBIN(sym, file)                                                                                      \
+    __asm__(FL_RSEC ".balign 16\n.globl " FL_SYM(sym) "\n" FL_SYM(sym) ":\n.incbin \"" file "\"\n.globl " \
+            FL_SYM(sym##_end) "\n" FL_ALT(sym##_end) FL_SYM(sym##_end) ":\n.byte 0\n.text\n");               \
     extern const unsigned char sym[], sym##_end[];
 
 INCBIN(mu_menu, "res/music/menu.ogg")

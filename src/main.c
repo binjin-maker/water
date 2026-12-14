@@ -22,7 +22,7 @@ static const char VERSION_MARK[] = "FLVERSION:" GAME_VERSION ":END";
 static const char *volatile vmark = VERSION_MARK;
 const char *upd_local_version(void) { return GAME_VERSION; }
 
-enum { U_IDLE, U_CHECKING, U_UPTODATE, U_DOWNLOADING, U_READY, U_FAILED, U_OFFLINE };
+enum { U_IDLE, U_CHECKING, U_UPTODATE, U_DOWNLOADING, U_READY, U_FAILED, U_OFFLINE, U_MANUAL };
 enum { SC_TITLE, SC_LEVELS, SC_TREE, SC_PLAY, SC_SAVES };
 enum { TOOL_NONE, TOOL_TURRET, TOOL_AIM, TOOL_WALL, TOOL_ABIL, TOOL_WOOD };
 
@@ -2035,6 +2035,7 @@ static const char *upd_text(Color *c) {
     case U_READY: snprintf(b, sizeof b, "v%s downloaded - restarting...", upd_remote()); *c = UI_GOOD; return b;
     case U_FAILED: *c = UI_BAD; return "update failed - will retry next launch";
     case U_OFFLINE: return "offline";
+    case U_MANUAL: snprintf(b, sizeof b, "v%s is out - download it from GitHub", upd_remote()); *c = UI_GOLD; return b;
     }
     return "";
 }
@@ -4387,7 +4388,23 @@ static void shots_gey(void) {
     }
 }
 
+static void shots_quick(void) {
+    scene = SC_TITLE;
+    demo_start();
+    for (int f = 0; f < 240; f++) { T += 1 / 60.f; frameNo++; frame_draw(1 / 60.f); }
+    shot("q1_title");
+    scene = SC_PLAY;
+    enter_level(0, 0);
+    helpOpen = 0;
+    G.L.started = 1;
+    run_sim(28);
+    for (int f = 0; f < 3; f++) { T += 1 / 60.f; frameNo++; frame_draw(1 / 60.f); }
+    shot("q2_level");
+    printf("quick shots done\n");
+}
+
 static void shots_run(void) {
+    if (getenv("SHOTS_QUICK")) { shots_quick(); return; }
     if (getenv("SHOTS_GEY")) { shots_gey(); return; }
     if (getenv("SHOTS_DEMO")) { shots_demo(); return; }
     if (getenv("SHOTS_BASE")) { shots_base(); return; }
