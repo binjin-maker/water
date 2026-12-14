@@ -10,14 +10,19 @@ A tower defense game where the enemy is a real flood. Hundreds of thousands of s
 
 Rename `FloodlineTD.ex_` to `FloodlineTD.exe` after downloading, then run it. It checks this repo on launch and updates itself automatically.
 
-**[FloodlineMac.zip](https://github.com/binjin-maker/water/raw/main/FloodlineMac.zip)** (macOS 11 or newer, Apple Silicon and Intel)
+**Mac** (macOS 11 or newer, Apple Silicon and Intel)
 
-Unzip it and drag **Floodline** into your Applications folder. The app isn't signed with a paid Apple developer ID, so the first launch needs one extra step:
+Open Terminal (press Cmd+Space, type Terminal, press Return), paste this and press Return:
 
-- **macOS 15 (Sequoia) and newer:** open Floodline, click **Done** on the warning, then go to System Settings > Privacy & Security, scroll down and click **Open Anyway** next to Floodline.
-- **macOS 14 and older:** right-click Floodline in Applications, choose **Open**, then **Open** again.
+```
+curl -fsSL https://raw.githubusercontent.com/binjin-maker/water/main/install_mac.sh | bash
+```
 
-After that it opens normally and updates itself like the Windows version. It can only update itself from the Applications folder; run from Downloads, it just tells you when a new version is out.
+It puts Floodline in your Applications folder and opens it, with no security warning. From then on it updates itself like the Windows version. Run the same command again any time to reinstall, including over a copy macOS refused to open.
+
+Why Terminal: macOS warns that it "could not verify" any app that isn't registered with Apple, which costs $99 a year. Files downloaded from Terminal don't get flagged, so the warning never comes up. [install_mac.sh](install_mac.sh) is short if you want to read it first.
+
+Rather download it yourself? Get **[FloodlineMac.zip](https://github.com/binjin-maker/water/raw/main/FloodlineMac.zip)**, unzip it, drag Floodline into Applications and open it. On macOS 15 and newer, click **Done** on the warning, then go to System Settings > Privacy & Security, scroll down and click **Open Anyway**. On macOS 14 and older, right-click the app and choose **Open**, then **Open** again. Keep it in Applications so it can update itself.
 
 ## The game
 

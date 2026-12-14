@@ -38,7 +38,7 @@
     overflow-x: hidden;
   }
   a { color: var(--foam); }
-  a:focus-visible, .dl:focus-visible, summary:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+  a:focus-visible, .dl:focus-visible, summary:focus-visible, .copy:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
   img.px { image-rendering: pixelated; display: block; width: 100%; height: auto; }
 
   .sky {
@@ -70,11 +70,12 @@
     justify-content: center;
     flex-wrap: wrap;
     margin: 36px auto 0;
-    max-width: 760px;
+    max-width: 900px;
   }
   .dl {
-    flex: 1 1 300px;
-    display: block;
+    flex: 1 1 320px;
+    display: flex;
+    flex-direction: column;
     text-decoration: none;
     color: var(--text);
     background: var(--panel);
@@ -83,12 +84,37 @@
     padding: 18px 20px;
     text-align: left;
   }
-  .dl:hover { border-color: var(--water); }
-  .dl:active { transform: translateY(4px); box-shadow: 0 2px 0 #0a1020; }
+  a.dl:hover { border-color: var(--water); }
+  a.dl:active { transform: translateY(4px); box-shadow: 0 2px 0 #0a1020; }
   .dl.win { background: #23603d; border-color: #2f7d50; }
   .dl.win:hover { border-color: #66d18d; }
   .dl b { display: block; font: 700 18px/1.25 var(--px); }
-  .dl span { display: block; margin-top: 6px; font-size: 15px; color: #cfe0f5; }
+  .dl .sub { display: block; margin-top: 6px; font-size: 15px; color: #cfe0f5; }
+  .act { margin-top: auto; padding-top: 14px; display: flex; align-items: center; gap: 12px; font-size: 14px; line-height: 1.4; color: #cfe0f5; }
+  .btn {
+    flex: none; min-width: 6.4em;
+    padding: 9px 12px;
+    text-align: center;
+    font: 700 14px/1 var(--px);
+    color: #1d1505;
+    background: var(--gold);
+    border: 0;
+    box-shadow: 0 4px 0 #8a6a1c;
+    cursor: pointer;
+  }
+  a.dl:hover .btn { background: #ffd673; }
+  .copy:active { transform: translateY(3px); box-shadow: 0 1px 0 #8a6a1c; }
+  .cmdline {
+    display: block;
+    margin-top: 12px;
+    padding: 7px 10px;
+    font: 13px/1.55 ui-monospace, Menlo, monospace;
+    color: var(--foam);
+    background: #0b1730;
+    border: 2px solid #24477e;
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
   .ver { margin: 18px 0 0; font-size: 15px; color: var(--dim); min-height: 1.6em; }
   .ver strong { color: var(--gold); font-weight: 700; }
 
@@ -136,6 +162,9 @@
   .install ol { margin: 0; padding-left: 22px; }
   .install li { margin-bottom: 8px; }
   .install p { margin: 10px 0 0; font-size: 15px; color: var(--dim); }
+  .install details { margin-top: 12px; font-size: 15px; color: var(--dim); }
+  .install summary { cursor: pointer; color: var(--foam); font-weight: 700; }
+  .install .act { padding-top: 10px; }
   code { font: 15px var(--body); background: #12294d; padding: 1px 6px; border: 1px solid #24477e; }
   .gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
   .gallery figure { margin: 0; }
@@ -162,12 +191,15 @@
   <div class="downloads">
     <a class="dl win" href="https://github.com/binjin-maker/water/raw/main/FloodlineTD.ex_">
       <b>Download for Windows</b>
-      <span>Windows 10 or 11, 64-bit. Rename the file to FloodlineTD.exe, then run it.</span>
+      <span class="sub">Windows 10 or 11, 64-bit. Rename the file to FloodlineTD.exe, then run it.</span>
+      <span class="act"><span class="btn">Download</span>FloodlineTD.ex_</span>
     </a>
-    <a class="dl" href="https://github.com/binjin-maker/water/raw/main/FloodlineMac.zip">
-      <b>Download for Mac</b>
-      <span>macOS 11 or newer, Apple Silicon and Intel. See the first-launch steps below.</span>
-    </a>
+    <div class="dl mac">
+      <b>Install on Mac</b>
+      <span class="sub">Open Terminal (Cmd+Space, type Terminal), paste this and press Return.</span>
+      <code class="cmdline" id="cmd1">curl -fsSL https://raw.githubusercontent.com/<wbr>binjin-maker/water/main/install_mac.sh | bash</code>
+      <span class="act"><button type="button" class="btn copy" data-copy="cmd1">Copy</button><span class="note" aria-live="polite">macOS 11 or newer, Apple Silicon and Intel</span></span>
+    </div>
   </div>
   <p class="ver" id="ver">Both versions update themselves when a new one is out.</p>
 </header>
@@ -203,14 +235,20 @@
           <li>Run it. If SmartScreen warns you, click More info, then Run anyway.</li>
         </ol>
       </section>
-      <section>
+      <section id="mac">
         <h3>Mac</h3>
         <ol>
-          <li>Download and unzip <code>FloodlineMac.zip</code>.</li>
-          <li>Drag Floodline into your Applications folder.</li>
-          <li>Open it once. On macOS 15 or newer, click Done on the warning, then go to System Settings, Privacy &amp; Security, and click Open Anyway. On older versions, right-click the app, choose Open, then Open again.</li>
+          <li>Open Terminal: press Cmd+Space, type Terminal and press Return.</li>
+          <li>Paste this and press Return:
+            <code class="cmdline" id="cmd2">curl -fsSL https://raw.githubusercontent.com/<wbr>binjin-maker/water/main/install_mac.sh | bash</code>
+            <span class="act"><button type="button" class="btn copy" data-copy="cmd2">Copy</button><span class="note" aria-live="polite"></span></span></li>
+          <li>Floodline lands in your Applications folder and opens. It updates itself from then on.</li>
         </ol>
-        <p>The app isn't signed with a paid Apple developer ID, which is why macOS asks the first time. Keep it in Applications so it can update itself.</p>
+        <p>macOS warns that it could not verify any app that isn't registered with Apple, which costs $99 a year. Files downloaded from Terminal aren't flagged, so that warning never comes up. The <a href="https://github.com/binjin-maker/water/blob/main/install_mac.sh">install script</a> is short if you want to read it first. Running it again reinstalls, which also fixes a copy macOS refused to open.</p>
+        <details>
+          <summary>Download the zip instead</summary>
+          <p>Get <a href="https://github.com/binjin-maker/water/raw/main/FloodlineMac.zip">FloodlineMac.zip</a>, unzip it, drag Floodline into Applications and open it. On macOS 15 or newer, click Done on the warning, then go to System Settings, Privacy &amp; Security, and click Open Anyway. On older versions, right-click the app, choose Open, then Open again.</p>
+        </details>
       </section>
     </div>
   </div>
@@ -235,9 +273,33 @@
     .then(function (r) { return r.ok ? r.text() : ''; })
     .then(function (v) {
       v = v.trim();
-      if (/^\d+\.\d+\.\d+$/.test(v)) document.getElementById('ver').innerHTML = 'Latest version <strong>' + v + '</strong>. Both versions update themselves when a new one is out.';
+      if (/^[0-9]+[.][0-9]+[.][0-9]+$/.test(v)) document.getElementById('ver').innerHTML = 'Latest version <strong>' + v + '</strong>. Both versions update themselves when a new one is out.';
     })
     .catch(function () {});
+  document.querySelectorAll('.copy').forEach(function (btn) {
+    var note = btn.parentNode.querySelector('.note');
+    var orig = note.textContent;
+    btn.addEventListener('click', function () {
+      var code = document.getElementById(btn.getAttribute('data-copy'));
+      function show(label, msg) {
+        btn.textContent = label;
+        note.textContent = msg;
+        clearTimeout(btn.t);
+        btn.t = setTimeout(function () { btn.textContent = 'Copy'; note.textContent = orig; }, 5000);
+      }
+      function selectIt() {
+        var r = document.createRange();
+        r.selectNodeContents(code);
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+        show('Cmd+C', 'Selected. Press Cmd+C, then paste it into Terminal.');
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code.textContent).then(function () { show('Copied', 'Copied. Paste it into Terminal and press Return.'); }, selectIt);
+      } else selectIt();
+    });
+  });
 </script>
 </body>
 </html>
